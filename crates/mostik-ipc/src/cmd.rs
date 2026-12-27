@@ -783,6 +783,9 @@ pub struct PrefsArgs {
     /// macOS always hides it).
     #[serde(default)]
     pub close_to_tray: bool,
+    /// Let the system notification service play the sound and respect Do Not Disturb.
+    #[serde(default)]
+    pub system_sound: bool,
 }
 
 /// The tray icon from "Preferences".
@@ -1436,11 +1439,12 @@ mod tests {
             tray_icon: TrayIcon::App,
             spell_check: true,
             close_to_tray: true,
+            system_sound: true,
         };
         pinned(
             args,
             json!({ "notify": "direct", "preview": true, "lang": "en", "sound": "bell", "trayIcon": "app", "spellCheck": true,
-                    "closeToTray": true }),
+                    "closeToTray": true, "systemSound": true }),
         );
         let args = ThreadReadArgs {
             chat_id: ChatId("c1".into()),
@@ -1464,6 +1468,12 @@ mod tests {
     /// is absent, not `null`): a missing optional key must read as `None`.
     #[test]
     fn missing_optional_keys_are_none() {
+        let old: PrefsArgs = serde_json::from_value(json!({
+            "notify": "all", "preview": true, "lang": "ru", "sound": "marimba",
+            "trayIcon": "white", "spellCheck": true, "closeToTray": false,
+        }))
+        .unwrap();
+        assert!(!old.system_sound);
         let send: SendArgs = serde_json::from_value(json!({ "chatId": "c1", "text": "hi" })).unwrap();
         assert_eq!(
             send,

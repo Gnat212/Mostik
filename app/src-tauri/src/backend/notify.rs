@@ -13,6 +13,21 @@ use tauri_plugin_notification::NotificationExt;
 
 use super::{AppState, NotifyMode, Shared, text};
 
+/// The sound name the system's notification service understands. The system also knows when to
+/// mute it, for example in Do Not Disturb mode.
+fn system_sound_name() -> &'static str {
+    if cfg!(target_os = "windows") {
+        // A WinRT toast sound name, as tauri-winrt-notification parses it.
+        "Default"
+    } else if cfg!(target_os = "macos") {
+        // The value mac-notification-sys uses for its default notification sound.
+        "NSUserNotificationDefaultSoundName"
+    } else {
+        // A freedesktop sound event name from the active sound theme.
+        "message-new-instant"
+    }
+}
+
 /// Runs `f` with the people, public chats and ids `@` can point at.
 pub(super) fn with_names<R>(sh: &Shared, f: impl FnOnce(&mostik_core::markup::Mentionable) -> R) -> R {
     let people: Vec<&str> = sh.names.values().map(String::as_str).collect();
@@ -250,10 +265,14 @@ pub(super) fn notify(app: &AppHandle, shared: &StdMutex<Shared>, m: &Message, au
     if let Some(parent) = m.thread_parent {
         builder = builder.extra("thread", parent);
     }
+    let system_sound = prefs.system_sound;
+    if system_sound && alert != Alert::Quiet {
+        builder = builder.sound(system_sound_name());
+    }
     if let Err(e) = builder.show() {
         eprintln!("notification not shown: {e}");
     }
-    if alert != Alert::Quiet {
+    if alert != Alert::Quiet && !system_sound {
         crate::sound::play(&prefs.sound);
     }
 }
@@ -302,12 +321,18 @@ pub(super) fn notify_plugin<Held>(
     if let Some(icon) = notification_icon(app) {
         builder = builder.icon(icon);
     }
+    let system_sound = prefs.system_sound;
+    if system_sound {
+        builder = builder.sound(system_sound_name());
+    }
     let Some(held) = still() else { return };
     if let Err(e) = builder.show() {
         eprintln!("notification not shown: {e}");
     }
     drop(held);
-    crate::sound::play(&prefs.sound);
+    if !system_sound {
+        crate::sound::play(&prefs.sound);
+    }
 }
 
 /// `body` shown as written. A Linux notification server reads a body as markup: KDE draws `<a href>` in a message as
@@ -368,6 +393,10 @@ pub fn test_notification(app: AppHandle) -> Result<Out<cmd::TestNotification>, S
     if let Some(icon) = notification_icon(&app) {
         builder = builder.icon(icon);
     }
+    let system_sound = app.state::<AppState>().prefs.lock().is_ok_and(|p| p.system_sound);
+    if system_sound {
+        builder = builder.sound(system_sound_name());
+    }
     builder.show().map_err(|e| {
         format!(
             "{}: {e}",
@@ -383,6 +412,7 @@ pub fn test_notification(app: AppHandle) -> Result<Out<cmd::TestNotification>, S
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
+    use crate::backend::Prefs;
     use mostik_core::ChatKind;
 
     const MIN: Timestamp = 60 * 1_000_000;
@@ -394,6 +424,23 @@ pub(crate) mod tests {
             as_text("<a href=\"https://x\">a & b</a>".into()),
             "&lt;a href=\"https://x\"&gt;a &amp; b&lt;/a&gt;"
         );
+    }
+
+    #[test]
+    fn system_sound_is_off_by_default() {
+        assert!(!Prefs::default().system_sound);
+    }
+
+    #[test]
+    fn system_sound_name_is_for_this_platform() {
+        let expected = if cfg!(target_os = "windows") {
+            "Default"
+        } else if cfg!(target_os = "macos") {
+            "NSUserNotificationDefaultSoundName"
+        } else {
+            "message-new-instant"
+        };
+        assert_eq!(system_sound_name(), expected);
     }
 
     fn chat(id: &str, unread: u32) -> Chat {
