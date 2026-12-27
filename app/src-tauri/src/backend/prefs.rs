@@ -45,6 +45,7 @@ pub fn set_preferences(
         tray_icon,
         spell_check,
         close_to_tray,
+        system_sound,
     } = args;
     let english = lang == "en";
     if let Some(main) = app.get_webview_window("main") {
@@ -61,6 +62,7 @@ pub fn set_preferences(
             sound,
             tray_icon,
             close_to_tray,
+            system_sound,
         };
     }
     if restyle {
