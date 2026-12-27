@@ -89,6 +89,11 @@
     "macOS": {
       "signingIdentity": "-",
       "entitlements": "Entitlements.plist"
+    },
+    "windows": {
+      "nsis": {
+        "compression": "zlib"
+      }
     }
   },
   "plugins": {

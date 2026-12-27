@@ -1,3 +1,8 @@
+## 0.12.3 - 2026.12.28
+
+### Fixed
+* Windows: установщик сжат иначе, на прежний ложно срабатывали Microsoft Defender и Sophos ([#167](https://github.com/mostik-dev/Mostik/issues/167)).
+
 ## 0.12.2 - 2026.12.26
 
 ### Added
