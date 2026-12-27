@@ -315,6 +315,8 @@ pub struct Prefs {
     pub tray_icon: TrayIcon,
     /// Closing the main window hides it to the tray (Linux and Windows).
     pub close_to_tray: bool,
+    /// Let the system notification service play the sound and respect Do Not Disturb.
+    pub system_sound: bool,
 }
 
 impl Default for Prefs {
@@ -333,6 +335,7 @@ impl Default for Prefs {
                 TrayIcon::App
             },
             close_to_tray: false,
+            system_sound: false,
         }
     }
 }
