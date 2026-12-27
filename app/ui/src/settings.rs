@@ -70,8 +70,6 @@ pub struct Settings {
     pub notify_preview: bool,
     /// Notification sound, one of [`mostik_core::NOTIFICATION_SOUNDS`].
     pub sound: String,
-    /// Let the system notification service play sounds and respect Do Not Disturb.
-    pub system_sound: bool,
     pub inline_media: bool,
     pub clock24: bool,
     /// The calendar's weeks begin on Sunday instead of Monday.
@@ -160,7 +158,6 @@ impl Default for Settings {
             notify: NotifyMode::All,
             notify_preview: true,
             sound: "marimba".to_owned(),
-            system_sound: false,
             inline_media: true,
             clock24: true,
             week_from_sunday: false,
@@ -221,16 +218,5 @@ impl Settings {
                 .and_then(|w| w.match_media("(prefers-color-scheme: dark)").ok().flatten())
                 .is_none_or(|m| m.matches()),
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn old_settings_disable_system_sound() {
-        let settings: Settings = serde_json::from_str("{}").unwrap();
-        assert!(!settings.system_sound);
     }
 }

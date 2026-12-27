@@ -5,7 +5,7 @@
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
-/// The sound files, by the ids of [`mostik_core::NOTIFICATION_SOUNDS`]; `none` has none.
+/// The sound files, by the ids of [`mostik_core::NOTIFICATION_SOUNDS`]; `none` and `system` have none.
 const FILES: &[(&str, &[u8])] = &[
     ("marimba", include_bytes!("../sounds/marimba.wav")),
     ("chime", include_bytes!("../sounds/chime.wav")),
@@ -60,7 +60,7 @@ const MIN_GAP: Duration = Duration::from_millis(700);
 
 static LAST_PLAYED_MS: AtomicU64 = AtomicU64::new(0);
 
-/// Plays sound `id` on a thread of its own; an unknown id or `none` is silence.
+/// Plays sound `id` on a thread of its own; an unknown id, `none` or `system` (the notification brings it) is silence.
 pub fn play(id: &str) {
     let Some(&(name, wav)) = FILES.iter().find(|(name, _)| *name == id) else {
         return;
@@ -91,17 +91,22 @@ fn play_blocking(wav: &'static [u8]) -> Result<(), Box<dyn std::error::Error>> {
 
 #[cfg(test)]
 mod tests {
-    use mostik_core::NOTIFICATION_SOUNDS;
+    use mostik_core::{NOTIFICATION_SOUNDS, SYSTEM_SOUND};
 
     use super::*;
 
     #[test]
     fn every_offered_sound_has_a_file() {
-        for id in NOTIFICATION_SOUNDS.iter().filter(|id| **id != "none") {
+        let own = || {
+            NOTIFICATION_SOUNDS
+                .iter()
+                .filter(|id| !["none", SYSTEM_SOUND].contains(id))
+        };
+        for id in own() {
             let wav = FILES.iter().find(|(name, _)| name == id).map(|(_, wav)| wav);
             assert!(wav.is_some_and(|w| w.starts_with(b"RIFF")), "no WAV for sound {id}");
         }
-        assert_eq!(FILES.len() + 1, NOTIFICATION_SOUNDS.len());
+        assert_eq!(FILES.len(), own().count());
         assert!(RINGTONE.starts_with(b"RIFF"));
     }
 }

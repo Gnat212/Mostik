@@ -331,7 +331,6 @@ pub async fn set_preferences(s: &crate::settings::Settings) -> Result<(), String
         },
         spell_check: s.spell_check,
         close_to_tray: s.close_to_tray,
-        system_sound: s.system_sound,
     };
     call::<cmd::SetPreferences>(args).await
 }
