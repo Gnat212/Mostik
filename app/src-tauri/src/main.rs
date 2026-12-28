@@ -10,6 +10,7 @@ mod call;
 #[cfg(target_os = "linux")]
 mod cdp;
 mod clipboard;
+mod dnd;
 mod downloads;
 mod folders;
 mod instance;

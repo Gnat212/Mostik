@@ -568,8 +568,9 @@ pub async fn set_status(availability: u64, emoji: &str, text: &str, duration: Op
     call::<cmd::SetStatus>(args).await
 }
 
-pub async fn test_notification() -> Result<(), String> {
-    call::<cmd::TestNotification>(()).await
+/// Shows an example of a notification with sound `id`.
+pub async fn test_notification(id: &str) -> Result<(), String> {
+    call::<cmd::TestNotification>(cmd::SoundArgs { id: id.into() }).await
 }
 
 pub async fn open_yandex_id() -> Result<(), String> {

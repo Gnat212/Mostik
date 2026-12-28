@@ -183,13 +183,19 @@ fn checkbox(c: Ctx, label: &'static str, get: fn(&Settings) -> bool, set: fn(&mu
 #[component]
 fn PrefNotifications() -> impl IntoView {
     let c = ctx();
-    let example = move |_| {
+    // The system hides the example in its "Do not disturb" without a word: the page says so for it.
+    let hint = RwSignal::new(None::<&'static str>);
+    let example = move || {
         if !c.live {
             return c.error.set(Some(tr().only_in_app_notifications.into()));
         }
-        ops::play_sound(c, c.settings.with_untracked(|s| s.sound.clone()));
+        // macOS shows none of the app in front: there the example waits for the user to switch to another.
+        hint.set(on_mac().then(|| tr().p_example_soon));
+        let sound = c.settings.with_untracked(|s| s.sound.clone());
         spawn_local(async move {
-            if let Err(e) = bridge::test_notification().await {
+            let shown = bridge::test_notification(&sound).await;
+            hint.try_set(shown.is_ok().then(|| tr().p_example_sent));
+            if let Err(e) = shown {
                 c.error.set(Some(e));
             }
         });
@@ -206,15 +212,21 @@ fn PrefNotifications() -> impl IntoView {
         <h3 class="pref-h">{tr().p_sound}</h3>
         <select class="pref-select" on:change=move |e| {
             let v = event_target_value(&e);
-            ops::play_sound(c, v.clone());
-            c.settings.update(|s| s.sound = v);
+            c.settings.update(|s| s.sound.clone_from(&v));
+            // The system plays its sound with a notification only.
+            if c.live && v == SYSTEM_SOUND {
+                example();
+            } else {
+                ops::play_sound(c, v);
+            }
         }>
             {mostik_core::NOTIFICATION_SOUNDS.into_iter().map(|id| view! {
                 <option value=id selected=move || c.settings.with(|s| s.sound == id)>{tr().sound_name(id)}</option>
             }).collect_view()}
         </select>
         <p class="pref-hint">{tr().p_notify_explain}</p>
-        <button class="link" on:click=example>{tr().p_show_example}</button>
+        <button class="link" on:click=move |_| example()>{tr().p_show_example}</button>
+        {move || hint.get().map(|text| view! { <p class="pref-hint flush" role="status">{text}</p> })}
     }
 }
 

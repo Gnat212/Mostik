@@ -23,13 +23,31 @@ const SYSTEM_SOUND_NAME: &str = if cfg!(target_os = "windows") {
     "message-new-instant"
 };
 
-/// The notification with the sound `id` of the preferences, if that is the system's: the system plays it, or
-/// does not, as in "Do not disturb". The others Mostik plays itself ([`crate::sound::play`]).
-fn with_system_sound<R: tauri::Runtime>(builder: NotificationBuilder<R>, id: &str) -> NotificationBuilder<R> {
+/// Sound `id` of the preferences by the name the system knows it by, if the system is the one to play it, or not
+/// to, as in "Do not disturb": its own sound, and on macOS Mostik's too, from the app's bundle.
+fn system_plays(id: &str) -> Option<String> {
     match id {
-        mostik_core::SYSTEM_SOUND => builder.sound(SYSTEM_SOUND_NAME),
-        _ => builder,
+        mostik_core::SYSTEM_SOUND => Some(SYSTEM_SOUND_NAME.to_owned()),
+        _ if cfg!(target_os = "macos") => crate::sound::bundled(id),
+        _ => None,
     }
+}
+
+/// Shows a notification with the sound `id` of the preferences. What the system does not play, Mostik does.
+fn show<R: tauri::Runtime>(
+    mut builder: NotificationBuilder<R>,
+    id: &str,
+) -> Result<(), tauri_plugin_notification::Error> {
+    let named = system_plays(id);
+    let own = named.is_none();
+    if let Some(name) = named.filter(|_| crate::sound::due()) {
+        builder = builder.sound(name);
+    }
+    let shown = builder.show();
+    if own {
+        crate::sound::play_for_notification(id);
+    }
+    shown
 }
 
 /// Runs `f` with the people, public chats and ids `@` can point at.
@@ -269,14 +287,9 @@ pub(super) fn notify(app: &AppHandle, shared: &StdMutex<Shared>, m: &Message, au
     if let Some(parent) = m.thread_parent {
         builder = builder.extra("thread", parent);
     }
-    if alert != Alert::Quiet {
-        builder = with_system_sound(builder, &prefs.sound);
-    }
-    if let Err(e) = builder.show() {
+    let sound = if alert == Alert::Quiet { "none" } else { &prefs.sound };
+    if let Err(e) = show(builder, sound) {
         eprintln!("notification not shown: {e}");
-    }
-    if alert != Alert::Quiet {
-        crate::sound::play(&prefs.sound);
     }
 }
 
@@ -324,13 +337,11 @@ pub(super) fn notify_plugin<Held>(
     if let Some(icon) = notification_icon(app) {
         builder = builder.icon(icon);
     }
-    builder = with_system_sound(builder, &prefs.sound);
     let Some(held) = still() else { return };
-    if let Err(e) = builder.show() {
+    if let Err(e) = show(builder, &prefs.sound) {
         eprintln!("notification not shown: {e}");
     }
     drop(held);
-    crate::sound::play(&prefs.sound);
 }
 
 /// `body` shown as written. A Linux notification server reads a body as markup: KDE draws `<a href>` in a message as
@@ -378,7 +389,15 @@ fn notification_icon(app: &AppHandle) -> Option<String> {
 
 /// "Show an example" in the notification preferences.
 #[tauri::command]
-pub fn test_notification(app: AppHandle) -> Result<Out<cmd::TestNotification>, String> {
+pub async fn test_notification(
+    app: AppHandle,
+    args: Args<cmd::TestNotification>,
+) -> Result<Out<cmd::TestNotification>, String> {
+    let SoundArgs { id } = args;
+    // macOS shows no notification of the app in front: time to switch to another one, as the page says.
+    if cfg!(target_os = "macos") {
+        tokio::time::sleep(std::time::Duration::from_secs(3)).await;
+    }
     let mut builder = app
         .notification()
         .builder()
@@ -391,10 +410,7 @@ pub fn test_notification(app: AppHandle) -> Result<Out<cmd::TestNotification>, S
     if let Some(icon) = notification_icon(&app) {
         builder = builder.icon(icon);
     }
-    if let Ok(prefs) = app.state::<AppState>().prefs.lock() {
-        builder = with_system_sound(builder, &prefs.sound);
-    }
-    builder.show().map_err(|e| {
+    show(builder, &id).map_err(|e| {
         format!(
             "{}: {e}",
             text(
