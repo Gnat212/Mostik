@@ -656,12 +656,16 @@ jobs:
   # and Windows should not wait for it. Re-running the failed bundle job later runs this job again,
   # which adds the missing bundle to the same release and rewrites latest.json.
   # Nothing goes out before the tests: with `!cancelled()` GitHub no longer asks for their success by itself.
+  # The bot is macos-again.yml, after a release without macOS: until that is ready there is nothing to add, and
+  # latest.json and the package repositories are not written anew at each try.
   release:
     name: Release
     needs: [version, test, test-windows, test-macos, bundle, sbom]
     if: >-
       ${{ !cancelled() && needs.version.outputs.release == 'true' && needs.test.result == 'success'
-      && needs.test-windows.result == 'success' && needs.bundle.result != 'skipped' }}
+      && needs.test-windows.result == 'success' && needs.bundle.result != 'skipped'
+      && (github.triggering_actor != 'github-actions[bot]'
+      || (needs.test-macos.result == 'success' && needs.bundle.result == 'success')) }}
     runs-on: ubuntu-24.04
     permissions:
       contents: write
