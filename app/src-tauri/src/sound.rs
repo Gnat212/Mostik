@@ -85,25 +85,18 @@ fn bundle_name(id: &str) -> String {
     format!("{id}.wav")
 }
 
-/// Plays sound `id`: the user picks one in the preferences and hears it, whatever the system does with notifications.
+/// Lets the next sound start whatever has just been heard: the user asks for it.
+pub fn let_next() {
+    LAST_PLAYED_MS.store(0, Ordering::SeqCst);
+}
+
+/// Plays sound `id` of a notification on a thread of its own: silence while the system keeps notifications back.
+/// Whose turn it is comes after that question: answers that come late come together.
 pub fn play(id: &str) {
-    if let Some(sound) = file(id).filter(|_| due()) {
-        start(sound, || true);
-    }
-}
-
-/// Plays sound `id` for a notification: silence while the system keeps those back. Whose turn it is comes after
-/// that question: answers that come late come together.
-pub fn play_for_notification(id: &str) {
-    if let Some(sound) = file(id) {
-        start(sound, || !crate::dnd::on() && due());
-    }
-}
-
-/// Plays a sound on a thread of its own, if it `may` be heard (asked there: it can take a moment).
-fn start((name, wav): (&'static str, &'static [u8]), may: fn() -> bool) {
+    let Some((name, wav)) = file(id) else { return };
     std::thread::spawn(move || {
-        if may()
+        if !crate::dnd::on()
+            && due()
             && let Err(e) = play_blocking(wav)
         {
             eprintln!("sound {name}: {e}");
@@ -142,6 +135,14 @@ mod tests {
         }
         assert_eq!(FILES.len(), own().count());
         assert!(RINGTONE.starts_with(b"RIFF"));
+    }
+
+    #[test]
+    fn a_burst_gives_one_sound_and_a_choice_another() {
+        assert!(due());
+        assert!(!due());
+        let_next();
+        assert!(due());
     }
 
     /// macOS looks for a notification's sound at the top of the bundle's `Resources`, and plays one of its own

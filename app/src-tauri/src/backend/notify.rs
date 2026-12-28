@@ -43,11 +43,43 @@ fn show<R: tauri::Runtime>(
     if let Some(name) = named.filter(|_| crate::sound::due()) {
         builder = builder.sound(name);
     }
+    #[cfg(target_os = "macos")]
+    show_in_front();
     let shown = builder.show();
     if own {
-        crate::sound::play_for_notification(id);
+        crate::sound::play(id);
     }
     shown
+}
+
+/// macOS keeps back the notifications of the app in front, unless its delegate says to show them. The one of
+/// `mac-notification-sys` says nothing: it gets the answer here. Mostik itself sends none while its window is in
+/// focus, only the example of the preferences.
+#[cfg(target_os = "macos")]
+fn show_in_front() {
+    use objc2::runtime::{AnyClass, AnyObject, Bool, Imp, Sel};
+
+    extern "C-unwind" fn yes(_: &AnyObject, _: Sel, _center: &AnyObject, _notification: &AnyObject) -> Bool {
+        Bool::YES
+    }
+    type Answer = extern "C-unwind" fn(&AnyObject, Sel, &AnyObject, &AnyObject) -> Bool;
+
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| {
+        let Some(class) = AnyClass::get(c"NotificationCenterDelegate") else {
+            return eprintln!("notifications: no delegate, none shown while Mostik is in front");
+        };
+        // SAFETY: `yes` takes what the selector passes, two objects after the receiver, and gives a BOOL, as the
+        // types say. A class that already has the method keeps its own.
+        unsafe {
+            objc2::ffi::class_addMethod(
+                std::ptr::from_ref(class).cast_mut(),
+                objc2::sel!(userNotificationCenter:shouldPresentNotification:),
+                std::mem::transmute::<Answer, Imp>(yes),
+                c"B@:@@".as_ptr(),
+            );
+        }
+    });
 }
 
 /// Runs `f` with the people, public chats and ids `@` can point at.
@@ -354,13 +386,6 @@ fn as_text(body: String) -> String {
     }
 }
 
-/// Plays a notification sound: the preview in the preferences.
-#[tauri::command]
-pub fn play_sound(args: Args<cmd::PlaySound>) -> Out<cmd::PlaySound> {
-    let SoundArgs { id } = args;
-    crate::sound::play(&id);
-}
-
 /// Icon of the notifications, as a file path. Without one the notification plugin gives the name
 /// of the executable as the icon, which no icon theme has, and Plasma draws a broken image next
 /// to the text. The app icon is written to the cache once per run.
@@ -387,17 +412,14 @@ fn notification_icon(app: &AppHandle) -> Option<String> {
     }
 }
 
-/// "Show an example" in the notification preferences.
+/// Shows an example of a notification with the sound just chosen in the preferences.
 #[tauri::command]
-pub async fn test_notification(
+pub fn test_notification(
     app: AppHandle,
     args: Args<cmd::TestNotification>,
 ) -> Result<Out<cmd::TestNotification>, String> {
     let SoundArgs { id } = args;
-    // macOS shows no notification of the app in front: time to switch to another one, as the page says.
-    if cfg!(target_os = "macos") {
-        tokio::time::sleep(std::time::Duration::from_secs(3)).await;
-    }
+    crate::sound::let_next();
     let mut builder = app
         .notification()
         .builder()

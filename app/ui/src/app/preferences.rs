@@ -184,21 +184,27 @@ fn checkbox(c: Ctx, label: &'static str, get: fn(&Settings) -> bool, set: fn(&mu
 fn PrefNotifications() -> impl IntoView {
     let c = ctx();
     // The system hides the example in its "Do not disturb" without a word: the page says so for it.
-    let hint = RwSignal::new(None::<&'static str>);
-    let example = move || {
+    let sent = RwSignal::new(false);
+    // A sound is heard as it will be, with a notification.
+    let choose = move |id: String| {
+        c.settings.update(|s| s.sound.clone_from(&id));
+        sent.set(false);
         if !c.live {
-            return c.error.set(Some(tr().only_in_app_notifications.into()));
+            return;
         }
-        // macOS shows none of the app in front: there the example waits for the user to switch to another.
-        hint.set(on_mac().then(|| tr().p_example_soon));
-        let sound = c.settings.with_untracked(|s| s.sound.clone());
-        spawn_local(async move {
-            let shown = bridge::test_notification(&sound).await;
-            hint.try_set(shown.is_ok().then(|| tr().p_example_sent));
-            if let Err(e) = shown {
-                c.error.set(Some(e));
+        let example = move || {
+            // The arrow keys pass other sounds on the way to the one wanted.
+            if c.settings.with_untracked(|s| s.sound != id) {
+                return;
             }
-        });
+            spawn_local(async move {
+                match bridge::test_notification(&id).await {
+                    Ok(()) => _ = sent.try_set(true),
+                    Err(e) => c.error.set(Some(e)),
+                }
+            });
+        };
+        set_timeout(example, std::time::Duration::from_millis(300));
     };
     let n = |s: &Settings| s.notify;
     let set_n = |s: &mut Settings, v| s.notify = v;
@@ -210,23 +216,13 @@ fn PrefNotifications() -> impl IntoView {
         <div class="pref-gap"></div>
         {checkbox(c, tr().p_notify_preview, |s| s.notify_preview, |s, v| s.notify_preview = v)}
         <h3 class="pref-h">{tr().p_sound}</h3>
-        <select class="pref-select" on:change=move |e| {
-            let v = event_target_value(&e);
-            c.settings.update(|s| s.sound.clone_from(&v));
-            // The system plays its sound with a notification only.
-            if c.live && v == SYSTEM_SOUND {
-                example();
-            } else {
-                ops::play_sound(c, v);
-            }
-        }>
+        <select class="pref-select" on:change=move |e| choose(event_target_value(&e))>
             {mostik_core::NOTIFICATION_SOUNDS.into_iter().map(|id| view! {
                 <option value=id selected=move || c.settings.with(|s| s.sound == id)>{tr().sound_name(id)}</option>
             }).collect_view()}
         </select>
         <p class="pref-hint">{tr().p_notify_explain}</p>
-        <button class="link" on:click=move |_| example()>{tr().p_show_example}</button>
-        {move || hint.get().map(|text| view! { <p class="pref-hint flush" role="status">{text}</p> })}
+        {move || sent.get().then(|| view! { <p class="pref-hint" role="status">{tr().p_example_sent}</p> })}
     }
 }
 

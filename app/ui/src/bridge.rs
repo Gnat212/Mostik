@@ -364,11 +364,6 @@ pub async fn stop_voice() -> Result<Option<u64>, String> {
     call::<cmd::StopVoice>(()).await
 }
 
-/// Plays a notification sound (the backend plays them).
-pub async fn play_sound(id: &str) -> Result<(), String> {
-    call::<cmd::PlaySound>(cmd::SoundArgs { id: id.into() }).await
-}
-
 /// Application window title (document.title does not affect the window in WebKitGTK).
 pub async fn set_window_title(title: &str) -> Result<(), String> {
     call::<cmd::SetWindowTitle>(cmd::TitleArgs { title: title.into() }).await

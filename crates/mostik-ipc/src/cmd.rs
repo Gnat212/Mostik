@@ -806,7 +806,7 @@ pub enum NotifyMode {
     Nothing,
 }
 
-/// Notification sound `id`, played alone or with an example of a notification: the previews in the preferences.
+/// Notification sound `id`, to hear with an example of a notification when it is chosen in the preferences.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SoundArgs {
@@ -1315,7 +1315,6 @@ commands! {
     // Preferences, notifications and the window.
     SetPreferences = "set_preferences", PrefsArgs => ();
     TestNotification = "test_notification", SoundArgs => ();
-    PlaySound = "play_sound", SoundArgs => ();
     SetWindowTitle = "set_window_title", TitleArgs => ();
     SetUnreadBadge = "set_unread_badge", BadgeArgs => ();
     SetZoom = "set_zoom", ZoomArgs => ();

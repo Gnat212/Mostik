@@ -592,7 +592,6 @@ fn main() {
             backend::files::show_saved_file,
             backend::files::cancel_download,
             backend::notify::test_notification,
-            backend::notify::play_sound,
             backend::video::video_address,
             backend::voice::play_voice,
             backend::messages::message_audience,
