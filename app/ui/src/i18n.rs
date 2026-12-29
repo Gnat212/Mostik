@@ -76,6 +76,10 @@ pub struct Tr {
     // Login
     pub login_button: &'static str,
     pub login_try_again: &'static str,
+    /// There is a session, but no connection at the start.
+    pub login_offline: &'static str,
+    pub login_try_now: &'static str,
+    pub login_anew: &'static str,
     pub login_note_password: &'static str,
     pub login_note_unofficial: &'static str,
     // Top bar and rail
@@ -905,6 +909,9 @@ pub static RU: Tr = Tr {
     notes: "Заметки",
     login_button: "Войти через Яндекс ID",
     login_try_again: "Попробовать снова",
+    login_offline: "Нет соединения с Телемостом. Подключаемся…",
+    login_try_now: "Попробовать сейчас",
+    login_anew: "Войти заново",
     login_note_password: "Откроется страница Яндекс ID. Логин и пароль вы вводите только там, Мостик их не видит. После входа сессия хранится в системном хранилище паролей.",
     login_note_unofficial: "Мостик не создан и не одобрен ООО «Яндекс» и работает через недокументированный протокол веб-клиента.",
     back: "Назад",
@@ -1720,6 +1727,9 @@ pub static EN: Tr = Tr {
     notes: "Notes",
     login_button: "Sign in with Yandex ID",
     login_try_again: "Try again",
+    login_offline: "No connection to Telemost. Connecting…",
+    login_try_now: "Try now",
+    login_anew: "Sign in again",
     login_note_password: "A Yandex ID page will open. You enter your login and password only there; Mostik never sees them. After you sign in, the session is kept in the system password store.",
     login_note_unofficial: "Mostik is not made or endorsed by Yandex LLC and uses the undocumented protocol of the web client.",
     back: "Back",

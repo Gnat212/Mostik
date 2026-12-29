@@ -1214,6 +1214,8 @@ macro_rules! commands {
 commands! {
     // Session.
     Bootstrap = "bootstrap", () => Boot;
+    /// The backend is connecting by itself: the next attempt is now, not after its pause.
+    ConnectNow = "connect_now", () => ();
     Login = "login", () => Boot;
     Logout = "logout", () => ();
 

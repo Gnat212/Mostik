@@ -57,7 +57,7 @@ pub use plugins::{
     Offer, OfferAnswer, Piece, Slash, drop_offer, is_command, load_plugins, run_action, set_plugins, slash,
     slash_escapes, take_outgoing, with_offer,
 };
-pub use session::{bootstrap, install_update, login, sign_out, subscribe};
+pub use session::{bootstrap, connect_now, install_update, login, sign_out, subscribe};
 pub(crate) use sidebar::FolderEdits;
 pub use sidebar::{
     add_joined_channel, change_folders, hide_chat, is_starred, keep_in_sidebar, migrate_folders, set_notify_level,

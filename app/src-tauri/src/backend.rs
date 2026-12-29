@@ -66,7 +66,8 @@ pub fn open_target(extra: &std::collections::HashMap<String, Value>) -> Option<O
         thread_parent: extra.get("thread").and_then(Value::as_u64),
     })
 }
-/// Fresh snapshot after a reconnect, as [`Boot::Ready`].
+/// Fresh snapshot after a reconnect, as [`Boot::Ready`], or why the last attempt failed, as
+/// [`Boot::Connecting`].
 pub const SNAPSHOT_EVENT: &str = "mostik://snapshot";
 /// The session is no longer valid: the UI shows the login screen with this reason.
 pub const SIGNED_OUT_EVENT: &str = "mostik://signed_out";
@@ -382,6 +383,8 @@ pub struct AppState {
     live: Mutex<Option<Arc<Live>>>,
     session: Session,
     reconnecting: AtomicBool,
+    /// The user does not wait for the pause between the attempts to connect.
+    connect_now: tokio::sync::Notify,
     heartbeat_running: AtomicBool,
     /// The main window got the focus (see [`presence::window_focused`]).
     window_focused: tokio::sync::Notify,
