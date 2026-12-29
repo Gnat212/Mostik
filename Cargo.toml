@@ -15,7 +15,7 @@ members = [
 version = "0.12.5"
 edition = "2024"
 rust-version = "1.94"
-authors = ["Ivan Tsarev"]
+authors = ["Ivan Tsarev", "midinoise"]
 license = "MIT"
 
 [workspace.dependencies]
