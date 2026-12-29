@@ -493,12 +493,17 @@ fn target_chat(chat_id: &str, thread: Option<Timestamp>) -> Result<String, Strin
 }
 
 async fn push(live: &Live, client_message: Value) -> Result<Value, String> {
+    push_as(live, &live.user_agent, client_message).await
+}
+
+/// [`push`] with `user_agent` in the body of the request.
+async fn push_as(live: &Live, user_agent: &str, client_message: Value) -> Result<Value, String> {
     let sub = live
         .xiva
         .wait_subscription(Duration::from_secs(5))
         .await
         .ok_or("Telemost has not issued a subscription yet, try again in a couple of seconds")?;
-    let req = PushRequest::new(&sub, &live.user_agent, client_message).with_origin(live.service_id.as_deref());
+    let req = PushRequest::new(&sub, user_agent, client_message).with_origin(live.service_id.as_deref());
     let resp = live.xiva.call("push", &req, 20).await.map_err(|e| e.to_string())?;
     rejection(&resp).map_or(Ok(resp), Err)
 }
