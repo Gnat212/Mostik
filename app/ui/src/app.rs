@@ -41,7 +41,7 @@ mod typing;
 mod unread;
 mod video;
 mod video_bar;
-mod viewer;
+pub(crate) mod viewer;
 mod views;
 mod voice;
 
@@ -709,12 +709,7 @@ pub fn App() -> impl IntoView {
     // The open chat is read once its messages are on screen, and its thread once that shows; back
     // from a page of the Home view, the chat is visited anew.
     Effect::new(move |was: Option<ops::Front>| {
-        c.current.track();
-        c.view.track();
-        c.chat_tab.track();
-        c.pane_full.track();
-        c.pane_under.track();
-        c.panes.track();
+        ops::track_front(c);
         let now = ops::front(c);
         ops::front_changed(c, was.as_ref(), &now);
         now
