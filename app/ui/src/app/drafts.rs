@@ -116,6 +116,10 @@ fn default_options(options: &SendOptions) -> bool {
 }
 
 impl Draft {
+    pub fn blocks_stickers(&self) -> bool {
+        self.options.silent || self.options.important
+    }
+
     fn wanted(&self) -> Wanted {
         let picked = self.picked.iter().map(|(name, user)| (name.clone(), user.0.clone()));
         Wanted {

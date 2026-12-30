@@ -1495,6 +1495,10 @@ impl Chat {
         self.can(if thread { Right::WriteToThread } else { Right::Write })
     }
 
+    pub fn can_send_stickers(&self, thread: bool) -> bool {
+        self.can_post(thread) && self.can(Right::SendStickers)
+    }
+
     /// A role that came now (a push): taken unless the known one is newer.
     pub fn take_role(&mut self, role: MyRole) {
         if self.role.is_none_or(|old| !old.newer_than(&role)) {

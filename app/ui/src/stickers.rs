@@ -5,7 +5,7 @@ use mostik_core::{Sticker, stickers::StickerPack};
 use crate::{
     app::{
         Ctx,
-        drafts::{self, DraftKey},
+        drafts::{self, Draft, DraftKey},
     },
     i18n::tr,
     modal::Modal,
@@ -253,17 +253,21 @@ pub fn PackDialog(id: String) -> impl IntoView {
     }
 }
 
+/// Picking a suggestion clears the emoji. Never clear a text awaiting confirmation.
+fn suggestion_glyph(draft: &Draft) -> Option<String> {
+    if draft.blocks_stickers() || draft.retry.is_some() || draft.schedule_retry.is_some() {
+        return None;
+    }
+    emojis::get(&draft.text).map(|_| draft.text.clone())
+}
+
 #[component]
-pub fn Suggestions(draft: ReadSignal<String>, target: Memo<Option<DraftKey>>) -> impl IntoView {
+pub fn Suggestions(target: Memo<Option<DraftKey>>) -> impl IntoView {
     let c = expect_context::<Ctx>();
     let query = Memo::new(move |_| {
-        let glyph = draft.with(|s| emojis::get(s).map(|_| s.clone()))?;
         let key = target.get()?;
-        let blocked = c.drafts.with(|d| {
-            d.get(&key)
-                .is_some_and(|d| d.options.important || d.options.silent || d.retry.is_some())
-        });
-        (!blocked).then_some((key, glyph))
+        let glyph = c.drafts.with(|d| suggestion_glyph(d.get(&key)?))?;
+        Some((key, glyph))
     });
     let wanted = ids(c);
     Effect::new(move |_| {
@@ -274,13 +278,7 @@ pub fn Suggestions(draft: ReadSignal<String>, target: Memo<Option<DraftKey>>) ->
     move || {
         let (key, glyph) = query.get()?;
         let ids = wanted.get()?;
-        let hits = c.sticker_catalog.with(|cat| {
-            ids.iter()
-                .filter_map(|id| cat.get(id))
-                .flat_map(|p| p.stickers.iter().filter(|s| s.text == glyph).map(|s| p.sticker(&s.id)))
-                .take(12)
-                .collect::<Vec<_>>()
-        });
+        let hits = c.sticker_catalog.with(|cat| cat.suggestions(&ids, &glyph));
         if hits.is_empty() {
             return None;
         }
@@ -297,5 +295,43 @@ pub fn Suggestions(draft: ReadSignal<String>, target: Memo<Option<DraftKey>>) ->
                 {hits.into_iter().map(|s| cell(c, s, "", pick)).collect_view()}
             </div>
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use mostik_ipc::cmd::TextSend;
+
+    #[test]
+    fn suggestions_need_one_emoji_without_send_options_or_unconfirmed_text() {
+        let mut draft = Draft::default();
+        for text in ["", "hi", "🐱🐱", "🐱 ", "hello 🐱"] {
+            draft.text = text.into();
+            assert_eq!(suggestion_glyph(&draft), None, "{text:?}");
+        }
+        for text in ["🐱", "👩🏽‍💻"] {
+            draft.text = text.into();
+            assert_eq!(suggestion_glyph(&draft).as_deref(), Some(text));
+        }
+        draft.options.silent = true;
+        assert!(suggestion_glyph(&draft).is_none());
+        draft.options.silent = false;
+        draft.options.important = true;
+        assert!(suggestion_glyph(&draft).is_none());
+        draft.options.important = false;
+        let send = TextSend {
+            id: "one".into(),
+            part: 0,
+        };
+        draft.schedule_retry = Some(send.clone());
+        assert!(suggestion_glyph(&draft).is_none());
+        draft.schedule_retry = None;
+        draft.retry = Some(drafts::TextRetry {
+            send,
+            parts: [draft.text.clone()].into(),
+            before: None,
+        });
+        assert!(suggestion_glyph(&draft).is_none());
     }
 }

@@ -304,7 +304,7 @@ fn prepare_sticker(c: Ctx, key: &DraftKey, sticker: Sticker, id: String, ts: Tim
         _ => return None,
     };
     if c.drafts
-        .with_untracked(|d| d.get(key).is_some_and(|d| d.options.important || d.options.silent))
+        .with_untracked(|d| d.get(key).is_some_and(drafts::Draft::blocks_stickers))
     {
         return None;
     }

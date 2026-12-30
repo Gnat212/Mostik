@@ -5,10 +5,14 @@ use mostik_core::{
     Sticker,
     stickers::{StickerItem, StickerList, StickerPack, valid_pack_id},
 };
-use serde_json::Value;
+use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
 
-pub fn ids<'a>(input: impl IntoIterator<Item = &'a str>) -> Option<Vec<String>> {
+use crate::convert::MAX_SAFE_INTEGER;
+
+pub const BUCKET: &str = "sticker_packs";
+
+pub(crate) fn ids<'a>(input: impl IntoIterator<Item = &'a str>) -> Option<Vec<String>> {
     let mut seen = HashSet::new();
     input
         .into_iter()
@@ -17,17 +21,35 @@ pub fn ids<'a>(input: impl IntoIterator<Item = &'a str>) -> Option<Vec<String>> 
         .collect()
 }
 
-pub fn pack_ids(value: &Value) -> Option<Vec<String>> {
+fn pack_ids(value: &Value) -> Option<Vec<String>> {
     let raw = value["sticker_packs"].as_array()?;
     ids(raw.iter().map(|v| v.as_str().unwrap_or_default()))
+}
+
+/// Write only a real membership change to a complete, versioned setting.
+pub fn edit_sticker_list(value: &mut Value, version: Option<u64>, id: &str, add: bool) -> bool {
+    if version.is_none_or(|v| v > MAX_SAFE_INTEGER) || !valid_pack_id(id) {
+        return false;
+    }
+    let Some(mut ids) = pack_ids(value) else {
+        return false;
+    };
+    if ids.iter().any(|x| x == id) == add {
+        return false;
+    }
+    if add {
+        ids.push(id.into());
+    } else {
+        ids.retain(|x| x != id);
+    }
+    value["sticker_packs"] = json!(ids);
+    true
 }
 
 pub fn list(bucket: &Value) -> Option<StickerList> {
     Some(StickerList {
         ids: pack_ids(&bucket["bucket_value"])?,
-        version: bucket["version"]
-            .as_u64()
-            .filter(|v| *v <= crate::convert::MAX_SAFE_INTEGER)?,
+        version: bucket["version"].as_u64().filter(|v| *v <= MAX_SAFE_INTEGER)?,
     })
 }
 
@@ -81,7 +103,6 @@ pub(crate) fn catalogue(data: &Value, requested: &[String]) -> Option<Vec<Sticke
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::json;
 
     #[test]
     fn missing_malformed_or_empty() {
@@ -95,6 +116,21 @@ mod tests {
         assert!(pack_ids(&json!({"sticker_packs":[]})).unwrap().is_empty());
         assert_eq!(pack_ids(&json!({"sticker_packs":["b","a","b"]})).unwrap(), ["b", "a"]);
         assert!(list(&json!({"bucket_value":{"sticker_packs":[]}})).is_none());
+    }
+
+    #[test]
+    fn sticker_membership_preserves_unrelated_changes_and_requires_a_complete_base() {
+        let mut value = json!({"other":42,"sticker_packs":["a","b"]});
+        assert!(!edit_sticker_list(&mut value, None, "b", false));
+        assert!(edit_sticker_list(&mut value, Some(8), "c", true));
+        assert!(!edit_sticker_list(&mut value, Some(9), "c", true));
+        assert!(edit_sticker_list(&mut value, Some(9), "b", false));
+        assert_eq!(value, json!({"other":42,"sticker_packs":["a","c"]}));
+        for mut bad in [json!({}), json!({"sticker_packs":["a",3]})] {
+            let before = bad.clone();
+            assert!(!edit_sticker_list(&mut bad, Some(1), "b", true));
+            assert_eq!(bad, before);
+        }
     }
 
     #[test]

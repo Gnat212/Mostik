@@ -1265,7 +1265,7 @@ fn state_sync(sync: &Value) -> Option<LiveEvent> {
         "user_bucket" => {
             let value = &d["bucket_value"];
             match s(d, &["bucket_name"])? {
-                "sticker_packs" => Some(LiveEvent::StickerPacks {
+                crate::stickers::BUCKET => Some(LiveEvent::StickerPacks {
                     list: crate::stickers::list(d)?,
                 }),
                 // What is no list of folders says nothing of them.
@@ -1773,7 +1773,7 @@ pub fn has_folders(buckets: &Value) -> bool {
 /// section, muted chats set `Chat::muted`, a notification pause sets `Snapshot::paused`.
 pub fn apply_buckets(snapshot: &mut Snapshot, buckets: &Value) {
     let value = |name: &str| bucket(buckets, name).map(|b| &b["bucket_value"]);
-    if let Some(list) = bucket(buckets, "sticker_packs").and_then(crate::stickers::list) {
+    if let Some(list) = bucket(buckets, crate::stickers::BUCKET).and_then(crate::stickers::list) {
         snapshot.stickers.accept(list);
     }
     snapshot.folders = value("folders").map(chat_folders).unwrap_or_default();

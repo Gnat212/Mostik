@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use leptos::{prelude::*, task::spawn_local};
 use mostik_core::{
-    Right, Snapshot, Sticker, Timestamp,
+    Snapshot, Sticker, Timestamp,
     stickers::{BATCH, StickerPack},
 };
 
@@ -22,7 +22,7 @@ pub fn allowed(s: &Snapshot, key: &DraftKey) -> bool {
     !s.stickers.disabled
         && !matches!(key, DraftKey::Edit(..))
         && s.chat(key.chat())
-            .is_some_and(|chat| chat.can_post(matches!(key, DraftKey::Thread(..))) && chat.can(Right::SendStickers))
+            .is_some_and(|chat| chat.can_send_stickers(matches!(key, DraftKey::Thread(..))))
 }
 
 pub fn recent(c: Ctx) -> Vec<Sticker> {
@@ -59,6 +59,14 @@ pub struct Catalog {
 impl Catalog {
     pub fn get(&self, id: &str) -> Option<&Arc<StickerPack>> {
         self.packs.get(id).map(|(_, p)| p)
+    }
+
+    pub fn suggestions(&self, ids: &[String], glyph: &str) -> Vec<Sticker> {
+        ids.iter()
+            .filter_map(|id| self.get(id))
+            .flat_map(|p| p.stickers.iter().filter(|s| s.text == glyph).map(|s| p.sticker(&s.id)))
+            .take(12)
+            .collect()
     }
 
     pub fn loading(&self, ids: Option<&[String]>) -> bool {
@@ -195,6 +203,42 @@ pub fn demo_pack(id: &str) -> Option<StickerPack> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn pack(id: &str, glyphs: &[&str]) -> StickerPack {
+        StickerPack {
+            id: id.into(),
+            title: id.into(),
+            description: String::new(),
+            cover: None,
+            stickers: glyphs
+                .iter()
+                .enumerate()
+                .map(|(i, text)| mostik_core::stickers::StickerItem {
+                    id: format!("{id}/{i}"),
+                    text: (*text).into(),
+                })
+                .collect(),
+        }
+    }
+
+    #[test]
+    fn suggestions_match_exactly_in_account_order_up_to_twelve() {
+        let mut cat = Catalog::default();
+        let a = pack("a", &["🐱"; 12]);
+        let b = pack("b", &["🐱🐱", "🐱", "🐾", "🐱"]);
+        for p in [a.clone(), b.clone(), pack("preview", &["🐱"])] {
+            cat.packs.insert(p.id.clone(), (1, Arc::new(p)));
+        }
+        let ids = ["b".into(), "unloaded".into(), "a".into()];
+        assert!(cat.suggestions(&ids, "🐶").is_empty());
+        assert_eq!(cat.suggestions(&ids, "🐾"), [b.sticker("b/2")]);
+        let hits = cat.suggestions(&ids, "🐱");
+        assert_eq!(hits.len(), 12);
+        assert_eq!(hits[..3], [b.sticker("b/1"), b.sticker("b/3"), a.sticker("a/0")]);
+        assert_eq!(hits[11], a.sticker("a/9"));
+        assert!(cat.suggestions(&ids[1..2], "🐱").is_empty());
+    }
+
     #[test]
     fn sticker_rights_are_checked_separately_for_chat_and_thread() {
         use mostik_core::{ChatId, MyRole};
@@ -229,19 +273,7 @@ mod tests {
         assert_eq!(cat.claim(&ids, 1), ["a", "b"]);
         assert!(cat.claim(&ids, 2).is_empty());
         cat.pending.clear();
-        cat.packs.insert(
-            "a".into(),
-            (
-                2,
-                Arc::new(StickerPack {
-                    id: "a".into(),
-                    title: "A".into(),
-                    description: String::new(),
-                    cover: None,
-                    stickers: vec![],
-                }),
-            ),
-        );
+        cat.packs.insert("a".into(), (2, Arc::new(pack("a", &["🐱"]))));
         assert_eq!(cat.claim(&ids, HOUR), ["b"]);
         assert_eq!(cat.claim(&ids, HOUR + 2), ["a"]);
     }

@@ -688,7 +688,7 @@ fn MessageField(thread: bool) -> impl IntoView {
                     <OfferBar offer=o offers=offers still=offers_still insert=Callback::new(insert_offer)/>
                 </For>
                 {move || reply.get().map(|r| view! { <ReplyBar target=r/> })}
-                <crate::stickers::Suggestions draft target=sticker_target/>
+                <crate::stickers::Suggestions target=sticker_target/>
                 <Show when=move || !files().is_empty()>
                     <div class="pending-files">
                         // An overwritten file refreshes its own card (#74), not its neighbours.

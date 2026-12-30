@@ -13,9 +13,9 @@ use mostik_ipc::cmd::{
 };
 use mostik_ipc::{ChatDetails, DirectoryHits, FoundMessages, LinkAnswer, LinkedChat};
 use mostik_yandex::clock;
-use mostik_yandex::convert;
 use mostik_yandex::web::{WebClient, WebError};
 use mostik_yandex::wire::HistoryRequest;
+use mostik_yandex::{convert, stickers};
 use reqwest::StatusCode;
 use serde_json::{Value, json};
 use tauri::{AppHandle, Manager};
@@ -908,9 +908,10 @@ pub async fn sticker_packs(
 }
 
 async fn read_sticker_list(live: &Live) -> Result<Out<cmd::GetStickerList>, String> {
-    let buckets = rpc(live, "get_buckets", json!({"version":0})).await?;
-    convert::bucket(&buckets, "sticker_packs")
-        .and_then(mostik_yandex::stickers::list)
+    let buckets = live.web.clone_light().buckets().await.map_err(|e| e.to_string())?;
+    rpc_ok(&buckets)?;
+    convert::bucket(&buckets, stickers::BUCKET)
+        .and_then(stickers::list)
         .ok_or_else(|| "missing sticker list".into())
 }
 
@@ -918,25 +919,6 @@ async fn read_sticker_list(live: &Live) -> Result<Out<cmd::GetStickerList>, Stri
 pub async fn get_sticker_list(state: tauri::State<'_, AppState>) -> Result<Out<cmd::GetStickerList>, String> {
     let live = live(&state).await?;
     read_sticker_list(&live).await
-}
-
-fn edit_sticker_list(value: &mut Value, version: Option<u64>, id: &str, add: bool) -> bool {
-    if version.is_none_or(|v| v > convert::MAX_SAFE_INTEGER) || !mostik_core::stickers::valid_pack_id(id) {
-        return false;
-    }
-    let Some(mut ids) = mostik_yandex::stickers::pack_ids(value) else {
-        return false;
-    };
-    if ids.iter().any(|x| x == id) == add {
-        return false;
-    }
-    if add {
-        ids.push(id.into());
-    } else {
-        ids.retain(|x| x != id);
-    }
-    value["sticker_packs"] = json!(ids);
-    true
 }
 
 /// Change membership only. A concurrent edit gets a fresh base on every attempt.
@@ -955,8 +937,8 @@ pub async fn set_sticker_pack(
     {
         return Err(cmd::REQUEST_REJECTED.into());
     }
-    update_bucket(&live, "sticker_packs", |v, version| {
-        edit_sticker_list(v, version, &args.id, args.add)
+    update_bucket(&live, stickers::BUCKET, |v, version| {
+        stickers::edit_sticker_list(v, version, &args.id, args.add)
     })
     .await?;
     // Do not guess the new version or overwrite a newer push with the local edit.
@@ -1269,21 +1251,6 @@ fn joined_chat(v: &Value, me: &UserId, expected: &str) -> Option<Chat> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn sticker_membership_preserves_unrelated_changes_and_requires_a_complete_base() {
-        let mut value = json!({"other":42,"sticker_packs":["a","b"]});
-        assert!(!edit_sticker_list(&mut value, None, "b", false));
-        assert!(edit_sticker_list(&mut value, Some(8), "c", true));
-        assert!(!edit_sticker_list(&mut value, Some(9), "c", true));
-        assert!(edit_sticker_list(&mut value, Some(9), "b", false));
-        assert_eq!(value, json!({"other":42,"sticker_packs":["a","c"]}));
-        for mut bad in [json!({}), json!({"sticker_packs":["a",3]})] {
-            let before = bad.clone();
-            assert!(!edit_sticker_list(&mut bad, Some(1), "b", true));
-            assert_eq!(bad, before);
-        }
-    }
 
     /// A group the chat list does not tell of keeps the visibility told last in the same session
     /// of the same account, by the list or by Telemost; another session or account starts

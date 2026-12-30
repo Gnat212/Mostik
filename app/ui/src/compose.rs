@@ -11,6 +11,7 @@ use mostik_core::{ChatId, Timestamp};
 use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::Closure;
 
+use crate::app::drafts::{Draft, DraftKey};
 use crate::app::{Ctx, on_resize, place_caret, scoped_window_listener, selection, wrap_selection};
 use crate::i18n::tr;
 use crate::icons::{I, Icon};
@@ -550,7 +551,7 @@ pub fn EmojiButton(
     field: Field,
     class: &'static str,
     size: u32,
-    #[prop(optional)] stickers: Option<Memo<Option<crate::app::drafts::DraftKey>>>,
+    #[prop(optional)] stickers: Option<Memo<Option<DraftKey>>>,
 ) -> impl IntoView {
     let picker: RwSignal<Option<PickerAt>> = RwSignal::new(None);
     let open_picker = move |e: ev::MouseEvent| {
@@ -587,7 +588,7 @@ pub fn EmojiButton(
                 }
             });
             let blocked = expected.as_ref().is_some_and(|key| {
-                c.drafts.with_untracked(|all| all.get(key).is_some_and(|d| d.options.silent || d.options.important))
+                c.drafts.with_untracked(|all| all.get(key).is_some_and(Draft::blocks_stickers))
             });
             let on_sticker = expected.map(|key| Callback::new(move |item| {
                 if picker.with_untracked(Option::is_some)
