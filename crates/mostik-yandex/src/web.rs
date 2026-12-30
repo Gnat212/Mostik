@@ -350,7 +350,7 @@ fn parse_page_params(html: &str) -> Result<PageParams, WebError> {
             disabled: page_flag(&flags, "disableStikers") == Some(true),
             hide_recent: page_flag(&flags, "disableRecentStickersAndEmoji") == Some(true),
             override_ids,
-            list: None,
+            ..Default::default()
         },
     })
 }

@@ -55,8 +55,11 @@ pub struct StickerList {
 
 #[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct StickerSettings {
-    /// Missing or malformed settings are distinct from an explicitly empty list.
+    /// Only a versioned list can be edited, including an explicitly empty one.
     pub list: Option<StickerList>,
+    /// A successful read confirmed the account has no such setting.
+    #[serde(default)]
+    pub list_absent: bool,
     pub override_ids: Option<Vec<String>>,
     pub disabled: bool,
     pub hide_recent: bool,
@@ -67,6 +70,19 @@ impl StickerSettings {
         self.override_ids
             .as_deref()
             .or_else(|| self.list.as_ref().map(|l| l.ids.as_slice()))
+            .or_else(|| self.list_absent.then_some(&[]))
+    }
+
+    /// A read without the setting cannot supersede a versioned update.
+    pub fn accept_read(&mut self, list: Option<StickerList>) -> bool {
+        if let Some(list) = list {
+            return self.accept(list);
+        }
+        if self.list.is_some() || self.list_absent {
+            return false;
+        }
+        self.list_absent = true;
+        true
     }
 
     /// The initial snapshot, a refresh and StateSync can arrive in any order.
@@ -74,6 +90,7 @@ impl StickerSettings {
         if self.list.as_ref().is_some_and(|old| old.version >= list.version) {
             return false;
         }
+        self.list_absent = false;
         self.list = Some(list);
         true
     }
@@ -82,6 +99,22 @@ impl StickerSettings {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_missing_setting_has_no_editable_list_and_never_replaces_a_push() {
+        let mut settings = StickerSettings::default();
+        assert!(settings.accept_read(None));
+        assert!(settings.list.is_none());
+        assert_eq!(settings.ids(), Some([].as_slice()));
+        assert!(settings.accept(StickerList {
+            version: 0,
+            ids: vec!["a".into()]
+        }));
+        assert!(!settings.accept_read(None));
+        assert!(!settings.list_absent);
+        assert_eq!(settings.ids().unwrap(), ["a"]);
+    }
+
     #[test]
     fn empty_is_known_and_old_lists_cannot_resurrect_a_removed_pack() {
         let mut settings = StickerSettings::default();

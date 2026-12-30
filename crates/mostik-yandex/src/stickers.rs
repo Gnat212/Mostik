@@ -46,7 +46,26 @@ pub fn edit_sticker_list(value: &mut Value, version: Option<u64>, id: &str, add:
     true
 }
 
-pub fn list(bucket: &Value) -> Option<StickerList> {
+/// Web 3.12.6 uses no packs when the setting is absent and requires it to add a pack.
+/// A malformed response tells us nothing about the account.
+pub fn from_buckets(buckets: &Value) -> Result<Option<StickerList>, &'static str> {
+    if buckets.get("status").is_some_and(|s| s != "ok") {
+        return Err("failed bucket request");
+    }
+    if let Some(bucket) = crate::convert::bucket(buckets, BUCKET) {
+        return list(bucket).map(Some).ok_or("invalid sticker list");
+    }
+    if buckets["status"] == "ok"
+        && buckets["data"]["buckets"]
+            .as_array()
+            .is_some_and(|items| items.iter().all(|item| item["bucket_name"].is_string()))
+    {
+        return Ok(None);
+    }
+    Err("invalid bucket response")
+}
+
+pub(crate) fn list(bucket: &Value) -> Option<StickerList> {
     Some(StickerList {
         ids: pack_ids(&bucket["bucket_value"])?,
         version: bucket["version"].as_u64().filter(|v| *v <= MAX_SAFE_INTEGER)?,
@@ -58,7 +77,8 @@ pub(crate) fn catalogue(data: &Value, requested: &[String]) -> Option<Vec<Sticke
         return None;
     }
     let mut found = HashMap::new();
-    for pack in data["data"].as_array()? {
+    let packs = data["data"].as_array()?;
+    for pack in packs {
         let Some(id) = pack["id"].as_str().filter(|id| requested.iter().any(|p| p == id)) else {
             continue;
         };
@@ -97,6 +117,10 @@ pub(crate) fn catalogue(data: &Value, requested: &[String]) -> Option<Vec<Sticke
             stickers,
         });
     }
+    // An empty array can mean a deleted pack. A wholly unreadable reply should be retried.
+    if !packs.is_empty() && found.is_empty() {
+        return None;
+    }
     Some(requested.iter().filter_map(|id| found.remove(id.as_str())).collect())
 }
 
@@ -116,6 +140,26 @@ mod tests {
         assert!(pack_ids(&json!({"sticker_packs":[]})).unwrap().is_empty());
         assert_eq!(pack_ids(&json!({"sticker_packs":["b","a","b"]})).unwrap(), ["b", "a"]);
         assert!(list(&json!({"bucket_value":{"sticker_packs":[]}})).is_none());
+    }
+
+    #[test]
+    fn only_a_complete_response_can_confirm_that_the_setting_is_absent() {
+        let mut reply = json!({"status":"ok","data":{"buckets":[{"bucket_name":"folders"}]}});
+        assert_eq!(from_buckets(&reply), Ok(None));
+        reply["status"] = json!("error");
+        assert!(from_buckets(&reply).is_err());
+        reply["data"]["buckets"] =
+            json!([{"bucket_name":"sticker_packs","version":4,"bucket_value":{"sticker_packs":[]}}]);
+        assert!(from_buckets(&reply).is_err());
+        reply["status"] = json!("ok");
+        assert_eq!(from_buckets(&reply).unwrap().unwrap().version, 4);
+        assert!(from_buckets(&json!({"status":"ok"})).is_err());
+        for bad in [
+            json!({}),
+            json!({"bucket_name":"sticker_packs","version":4,"bucket_value":{}}),
+        ] {
+            assert!(from_buckets(&json!({"status":"ok","data":{"buckets":[bad]}})).is_err());
+        }
     }
 
     #[test]
@@ -148,5 +192,8 @@ mod tests {
         assert_eq!(got[1].stickers.len(), 1);
         assert_eq!(got[1].stickers[0].text, "🐾");
         assert!(catalogue(&json!({"status":"error","data":[]}), &[]).is_none());
+        let ids = ["gone".into()];
+        assert_eq!(catalogue(&json!({"status":"ok","data":[]}), &ids), Some(vec![]));
+        assert!(catalogue(&json!({"status":"ok","data":[{"id":"gone","stickers":null}]}), &ids).is_none());
     }
 }

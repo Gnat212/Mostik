@@ -1773,8 +1773,8 @@ pub fn has_folders(buckets: &Value) -> bool {
 /// section, muted chats set `Chat::muted`, a notification pause sets `Snapshot::paused`.
 pub fn apply_buckets(snapshot: &mut Snapshot, buckets: &Value) {
     let value = |name: &str| bucket(buckets, name).map(|b| &b["bucket_value"]);
-    if let Some(list) = bucket(buckets, crate::stickers::BUCKET).and_then(crate::stickers::list) {
-        snapshot.stickers.accept(list);
+    if let Ok(list) = crate::stickers::from_buckets(buckets) {
+        snapshot.stickers.accept_read(list);
     }
     snapshot.folders = value("folders").map(chat_folders).unwrap_or_default();
     snapshot.paused = value("status").and_then(pause);

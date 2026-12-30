@@ -910,9 +910,7 @@ pub async fn sticker_packs(
 async fn read_sticker_list(live: &Live) -> Result<Out<cmd::GetStickerList>, String> {
     let buckets = live.web.clone_light().buckets().await.map_err(|e| e.to_string())?;
     rpc_ok(&buckets)?;
-    convert::bucket(&buckets, stickers::BUCKET)
-        .and_then(stickers::list)
-        .ok_or_else(|| "missing sticker list".into())
+    stickers::from_buckets(&buckets).map_err(String::from)
 }
 
 #[tauri::command]
@@ -942,7 +940,7 @@ pub async fn set_sticker_pack(
     })
     .await?;
     // Do not guess the new version or overwrite a newer push with the local edit.
-    let now = read_sticker_list(&live).await?;
+    let now = read_sticker_list(&live).await?.ok_or(cmd::REQUEST_REJECTED)?;
     if now.ids.contains(&args.id) != args.add {
         return Err(cmd::REQUEST_REJECTED.into());
     }

@@ -225,7 +225,7 @@ pub async fn sticker_packs(ids: Vec<String>) -> Result<Vec<StickerPack>, String>
     call::<cmd::StickerPacks>(ids).await
 }
 
-pub async fn get_sticker_list() -> Result<StickerList, String> {
+pub async fn get_sticker_list() -> Result<Option<StickerList>, String> {
     call::<cmd::GetStickerList>(()).await
 }
 

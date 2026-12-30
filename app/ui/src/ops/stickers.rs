@@ -51,14 +51,20 @@ pub fn remember(c: Ctx, item: Sticker) {
 
 #[derive(Default)]
 pub struct Catalog {
-    packs: HashMap<String, (Timestamp, Arc<StickerPack>)>,
+    packs: HashMap<String, CachedPack>,
     pending: HashSet<String>,
     reading_list: bool,
 }
 
+struct CachedPack {
+    loaded: Timestamp,
+    /// A successful catalogue response can omit a pack, e.g. after its author deletes it.
+    pack: Option<Arc<StickerPack>>,
+}
+
 impl Catalog {
     pub fn get(&self, id: &str) -> Option<&Arc<StickerPack>> {
-        self.packs.get(id).map(|(_, p)| p)
+        self.packs.get(id)?.pack.as_ref()
     }
 
     pub fn suggestions(&self, ids: &[String], glyph: &str) -> Vec<Sticker> {
@@ -73,12 +79,39 @@ impl Catalog {
         ids.map_or(self.reading_list, |ids| ids.iter().any(|id| self.pending.contains(id)))
     }
 
+    pub fn needs_retry(&self, ids: &[String]) -> bool {
+        ids.iter()
+            .any(|id| !self.packs.contains_key(id) && !self.pending.contains(id))
+    }
+
     fn claim(&mut self, ids: &[String], now: Timestamp) -> Vec<String> {
-        self.packs.retain(|_, (loaded, _)| now.saturating_sub(*loaded) < HOUR);
+        self.packs.retain(|_, item| now.saturating_sub(item.loaded) < HOUR);
         ids.iter()
             .filter(|id| !self.packs.contains_key(*id) && self.pending.insert((*id).clone()))
             .cloned()
             .collect()
+    }
+
+    fn finish(&mut self, batch: &[String], result: Result<Vec<StickerPack>, String>, now: Timestamp) {
+        for id in batch {
+            self.pending.remove(id);
+            if result.is_ok() {
+                self.packs.insert(
+                    id.clone(),
+                    CachedPack {
+                        loaded: now,
+                        pack: None,
+                    },
+                );
+            }
+        }
+        if let Ok(packs) = result {
+            for pack in packs {
+                if let Some(item) = self.packs.get_mut(&pack.id) {
+                    item.pack = Some(Arc::new(pack));
+                }
+            }
+        }
     }
 }
 
@@ -97,7 +130,7 @@ pub fn load(c: Ctx, ids: Option<Vec<String>>) {
                 return;
             }
             if let Ok(list) = result {
-                c.snap.maybe_update(|s| s.stickers.accept(list));
+                c.snap.maybe_update(|s| s.stickers.accept_read(list));
             }
             cache.update(|cat| cat.reading_list = false);
         });
@@ -112,23 +145,15 @@ pub fn load(c: Ctx, ids: Option<Vec<String>>) {
             if session() != era {
                 return;
             }
-            let packs = if c.live {
-                bridge::sticker_packs(batch.to_vec()).await.unwrap_or_default()
+            let result = if c.live {
+                bridge::sticker_packs(batch.to_vec()).await
             } else {
-                batch.iter().filter_map(|id| demo_pack(id)).collect()
+                Ok(batch.iter().filter_map(|id| demo_pack(id)).collect())
             };
             if session() != era {
                 return;
             }
-            let now = now_mcs();
-            cache.update(|cat| {
-                for id in batch {
-                    cat.pending.remove(id);
-                }
-                for pack in packs {
-                    cat.packs.insert(pack.id.clone(), (now, Arc::new(pack)));
-                }
-            });
+            cache.update(|cat| cat.finish(batch, result, now_mcs()));
         }
     });
 }
@@ -226,9 +251,8 @@ mod tests {
         let mut cat = Catalog::default();
         let a = pack("a", &["🐱"; 12]);
         let b = pack("b", &["🐱🐱", "🐱", "🐾", "🐱"]);
-        for p in [a.clone(), b.clone(), pack("preview", &["🐱"])] {
-            cat.packs.insert(p.id.clone(), (1, Arc::new(p)));
-        }
+        let packs = vec![a.clone(), b.clone(), pack("preview", &["🐱"])];
+        cat.finish(&["a".into(), "b".into(), "preview".into()], Ok(packs), 1);
         let ids = ["b".into(), "unloaded".into(), "a".into()];
         assert!(cat.suggestions(&ids, "🐶").is_empty());
         assert_eq!(cat.suggestions(&ids, "🐾"), [b.sticker("b/2")]);
@@ -267,13 +291,29 @@ mod tests {
     }
 
     #[test]
+    fn omitted_packs_expire_with_the_catalogue_but_failed_requests_can_retry_now() {
+        let mut cat = Catalog::default();
+        let ids = ["a".into(), "gone".into()];
+        assert_eq!(cat.claim(&ids, 0), ids);
+        cat.finish(&ids, Err("offline".into()), 1);
+        assert!(cat.needs_retry(&ids));
+        assert_eq!(cat.claim(&ids, 2), ids);
+        cat.finish(&ids, Ok(vec![pack("a", &["🐱"])]), 3);
+        assert!(cat.get("a").is_some());
+        assert!(cat.get("gone").is_none());
+        assert!(!cat.needs_retry(&ids));
+        assert!(cat.claim(&ids, HOUR).is_empty());
+        assert_eq!(cat.claim(&ids, HOUR + 3), ids);
+    }
+
+    #[test]
     fn concurrent_pickers_reserve_each_id_once_and_refresh_after_an_hour() {
         let mut cat = Catalog::default();
         let ids = ["a".to_owned(), "a".to_owned(), "b".to_owned()];
         assert_eq!(cat.claim(&ids, 1), ["a", "b"]);
         assert!(cat.claim(&ids, 2).is_empty());
-        cat.pending.clear();
-        cat.packs.insert("a".into(), (2, Arc::new(pack("a", &["🐱"]))));
+        cat.finish(&ids[..1], Ok(vec![pack("a", &["🐱"])]), 2);
+        cat.finish(&ids[2..], Err("offline".into()), 2);
         assert_eq!(cat.claim(&ids, HOUR), ["b"]);
         assert_eq!(cat.claim(&ids, HOUR + 2), ["a"]);
     }

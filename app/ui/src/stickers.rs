@@ -86,27 +86,31 @@ fn ids(c: Ctx) -> Memo<Option<Vec<String>>> {
 
 fn status(c: Ctx, wanted: Memo<Option<Vec<String>>>, has_any: bool) -> AnyView {
     let ids = wanted.get();
-    let (loading, missing) = c.sticker_catalog.with(|cat| {
+    let (loading, retry) = c.sticker_catalog.with(|cat| {
         (
             cat.loading(ids.as_deref()),
-            ids.as_ref()
-                .is_none_or(|ids| ids.iter().any(|id| cat.get(id).is_none())),
+            ids.as_ref().is_none_or(|ids| cat.needs_retry(ids)),
         )
     });
     let text = if loading {
         tr().loading
-    } else if missing && has_any {
+    } else if retry && has_any {
         tr().stickers_partial
-    } else if missing {
+    } else if retry {
         tr().stickers_error
-    } else if !has_any {
-        tr().stickers_empty
-    } else {
+    } else if has_any {
         return ().into_any();
+    } else if ids.as_ref().is_some_and(|ids| !ids.is_empty())
+        || c.snap
+            .with(|s| s.stickers.list_absent || s.stickers.override_ids.is_some())
+    {
+        tr().stickers_unavailable
+    } else {
+        tr().stickers_empty
     };
     view! {
         <div class="stk-status" role="status">{text}
-            {(!loading && missing).then(|| view! {
+            {(!loading && retry).then(|| view! {
                 <button class="btn small" on:click=move |_| load(c, wanted.get_untracked())>{tr().retry}</button>
             })}
         </div>

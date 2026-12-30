@@ -1247,7 +1247,7 @@ commands! {
     SendMessage = "send_message", SendArgs => crate::SentText;
     SendSticker = "send_sticker", SendStickerArgs => Sent;
     StickerPacks = "sticker_packs", Vec<String> => Vec<StickerPack>;
-    GetStickerList = "get_sticker_list", () => StickerList;
+    GetStickerList = "get_sticker_list", () => Option<StickerList>;
     SetStickerPack = "set_sticker_pack", StickerPackArgs => StickerList;
     EditMessage = "edit_message", EditArgs => ();
     DeleteMessage = "delete_message", MsgArgs => ();
