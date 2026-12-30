@@ -247,6 +247,17 @@ pub fn pick_everyone(c: Ctx, key: &DraftKey) {
     }
 }
 
+/// A sticker consumes the reply, leaving even an unconfirmed text's payload ids intact.
+pub fn take_sticker_reply(c: Ctx, key: &DraftKey) -> Option<ReplyTarget> {
+    let mut reply = None;
+    if c.drafts
+        .with_untracked(|all| all.get(key).is_some_and(|d| d.reply.is_some()))
+    {
+        update(c, key, |d| d.change(|d| reply = d.reply.take()));
+    }
+    reply
+}
+
 /// Starts or ends the reply of field `key`.
 pub fn set_reply(c: Ctx, key: &DraftKey, reply: Option<ReplyTarget>) {
     if c.drafts

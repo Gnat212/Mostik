@@ -15,6 +15,7 @@ pub(crate) mod scheduled;
 mod session;
 mod sidebar;
 mod snapshot;
+pub(crate) mod stickers;
 mod thread_check;
 mod thread_faces;
 mod thread_pages;
@@ -39,7 +40,7 @@ pub use messages::{
     Aside, EditBase, KeptUnread, Outgoing, Picks, ReplyTarget, attach_files, attach_picked, can_edit_failed,
     cancel_file, delete, detach_file, drop_upload, edit, edit_failed, edit_saving, forget_outgoing, forward,
     has_attachments, mark_unread, on_their_way, picked_error, pin_message, remove_failed_file, retry_upload, send,
-    sent_aside, start_reply, toggle_important, toggle_reaction, typing, upload_progress,
+    send_sticker, sent_aside, start_reply, toggle_important, toggle_reaction, typing, upload_progress,
 };
 pub use nav::{
     Found, Search, Spot, close_details, close_profile, close_thread, feed_spot, keep_feed_spot, keep_members,

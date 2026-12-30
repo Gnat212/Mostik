@@ -287,6 +287,7 @@ fn note_early_settings(shared: &StdMutex<Shared>, ev: &LiveEvent) {
         }
         LiveEvent::Mutings { .. }
         | LiveEvent::Paused { .. }
+        | LiveEvent::StickerPacks { .. }
         | LiveEvent::Folders { .. }
         | LiveEvent::Starred { .. } => &|e| std::mem::discriminant(e) == std::mem::discriminant(ev),
         _ => return,
@@ -294,6 +295,14 @@ fn note_early_settings(shared: &StdMutex<Shared>, ev: &LiveEvent) {
     if let Ok(mut sh) = shared.lock()
         && !sh.in_place
     {
+        if let LiveEvent::StickerPacks { list } = ev
+            && sh
+                .early_settings
+                .iter()
+                .any(|e| matches!(e, LiveEvent::StickerPacks { list: old } if old.version >= list.version))
+        {
+            return;
+        }
         sh.early_settings.retain(|e| !same(e));
         sh.early_settings.push(ev.clone());
     }
@@ -952,6 +961,21 @@ mod tests {
         };
         take_edit(&mut m, edited);
         assert_eq!((m.text.as_str(), m.personal_mention), ("never mind", false));
+    }
+
+    #[test]
+    fn early_sticker_lists_keep_the_highest_version() {
+        let shared = StdMutex::new(Shared::default());
+        let packs = |version| LiveEvent::StickerPacks {
+            list: mostik_core::stickers::StickerList {
+                version,
+                ids: vec![version.to_string()],
+            },
+        };
+        for version in [2, 8, 3] {
+            note_early_settings(&shared, &packs(version));
+        }
+        assert_eq!(shared.lock().unwrap().early_settings, [packs(8)]);
     }
 
     /// A setting pushed before the UI has its snapshot is kept for after it, the latest of each kind.

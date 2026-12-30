@@ -225,6 +225,8 @@ pub struct Ctx {
     pub custom: RwSignal<Vec<mostik_core::custom_emoji::EmojiSet>>,
     /// The "Add custom emoji" dialog, opened from the emoji picker as in Slack.
     pub adding_emoji: RwSignal<bool>,
+    pub sticker_catalog: RwSignal<crate::ops::stickers::Catalog>,
+    pub sticker_preview: RwSignal<Option<String>>,
     /// The own message whose readers and reactions the "Who read it" window shows.
     pub audience: RwSignal<Option<Message>>,
     /// The voice message playing or paused.
@@ -743,6 +745,7 @@ pub(super) fn empty_snapshot() -> Snapshot {
         deleted: vec![],
         folders: vec![],
         thread_mutings: Default::default(),
+        stickers: Default::default(),
         paused: None,
     }
 }

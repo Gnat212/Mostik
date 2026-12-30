@@ -612,12 +612,24 @@ fn MediaView(media: Media) -> impl IntoView {
 fn StickerView(sticker: Sticker) -> impl IntoView {
     let c = ctx();
     let inline = c.settings.with_untracked(|s| s.inline_media);
-    match sticker.url("middle") {
+    let picture = match sticker.url("middle") {
         Some(src) if c.live && inline => {
             view! { <img class="sticker" src=src alt=tr().sticker title=tr().sticker loading="lazy"/> }.into_any()
         }
-        _ if !c.live => view! { <div class="sticker stand-in" title=tr().sticker>"🐱"</div> }.into_any(),
-        _ => view! { <div class="msg-text sticker-word">{format!("🖼 {}", tr().sticker)}</div> }.into_any(),
+        _ if !c.live && inline => {
+            view! { <span class="sticker stand-in" title=tr().sticker>{crate::stickers::demo_glyph(&sticker)}</span> }
+                .into_any()
+        }
+        _ => return view! { <div class="msg-text sticker-word">{format!("🖼 {}", tr().sticker)}</div> }.into_any(),
+    };
+    if sticker.sendable() && !c.snap.with_untracked(|s| s.stickers.disabled) {
+        view! { <button class="sticker-open" title=tr().sticker_pack aria-label=tr().sticker_pack on:click=move |e| {
+            e.stop_propagation();
+            c.sticker_preview.set(Some(sticker.set_id.clone()));
+        }>{picture}</button> }
+        .into_any()
+    } else {
+        picture
     }
 }
 
@@ -1345,6 +1357,7 @@ fn outgoing_content(c: Ctx, out: ops::Outgoing, name: &str) -> impl IntoView + u
                 {status}
             </div>
             {text}
+            {out.sticker.map(|sticker| view!{ <StickerView sticker/> })}
             <div class="attachments">{files}</div>
             {actions}
         </div>

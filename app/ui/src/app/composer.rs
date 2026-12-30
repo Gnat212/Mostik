@@ -312,6 +312,10 @@ fn MessageField(thread: bool) -> impl IntoView {
             .and_then(|key| c.drafts.with(|d| d.get(&key).map(|d| d.options)))
             .unwrap_or_default()
     });
+    let sticker_target = Memo::new(move |_| {
+        let key = field_key.get()?;
+        (!waits() && c.snap.with(|s| ops::stickers::allowed(s, &key))).then_some(key)
+    });
     let toggle = move |change: fn(&mut bridge::SendOptions)| {
         if let Some(key) = field_key.get_untracked() {
             drafts::change_options(c, &key, change);
@@ -684,6 +688,7 @@ fn MessageField(thread: bool) -> impl IntoView {
                     <OfferBar offer=o offers=offers still=offers_still insert=Callback::new(insert_offer)/>
                 </For>
                 {move || reply.get().map(|r| view! { <ReplyBar target=r/> })}
+                <crate::stickers::Suggestions draft target=sticker_target/>
                 <Show when=move || !files().is_empty()>
                     <div class="pending-files">
                         // An overwritten file refreshes its own card (#74), not its neighbours.
@@ -810,7 +815,7 @@ fn MessageField(thread: bool) -> impl IntoView {
                             });
                         }><Icon icon=I::Plus size=16/></button>
                     </Show>
-                    <crate::compose::EmojiButton field class="cb" size=18/>
+                    <crate::compose::EmojiButton field class="cb" size=18 stickers=sticker_target/>
                     // Pressing them keeps the caret in the field.
                     <Show when=move || can_silent.get()>
                         <button class="cb" class:on=move || options.get().silent aria-pressed=move || options.get().silent.to_string()

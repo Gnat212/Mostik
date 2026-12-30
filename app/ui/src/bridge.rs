@@ -2,6 +2,7 @@
 
 pub use mostik_core::event::LiveEvent;
 use mostik_core::scheduled::{ScheduledHint, ScheduledMessage};
+use mostik_core::stickers::{StickerList, StickerPack};
 use mostik_core::{ChatId, Message, Timestamp, UnreadBadge, UserId};
 use mostik_ipc::cmd::{self, Command};
 pub use mostik_ipc::cmd::{ChatLinkArgs, PluginGive, ReplyRef, SearchFilter, SendOptions};
@@ -214,6 +215,22 @@ pub async fn send_message(
         options,
     };
     call::<cmd::SendMessage>(args).await
+}
+
+pub async fn send_sticker(args: cmd::SendStickerArgs) -> Result<Sent, String> {
+    call::<cmd::SendSticker>(args).await
+}
+
+pub async fn sticker_packs(ids: Vec<String>) -> Result<Vec<StickerPack>, String> {
+    call::<cmd::StickerPacks>(ids).await
+}
+
+pub async fn get_sticker_list() -> Result<StickerList, String> {
+    call::<cmd::GetStickerList>(()).await
+}
+
+pub async fn set_sticker_pack(id: String, add: bool) -> Result<StickerList, String> {
+    call::<cmd::SetStickerPack>(cmd::StickerPackArgs { id, add }).await
 }
 
 pub async fn edit_message(m: &Message, text: &str, whole: bool) -> Result<(), String> {
