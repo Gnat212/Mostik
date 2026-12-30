@@ -42,8 +42,8 @@
 
 - Сначала поищите общий способ: в Tauri или в зависимостях, которые уже есть. Код для одной системы нужен, только если
   общего способа нет.
-- Если пишете код под `#[cfg(...)]`, не забудьте остальные системы: Мостик должен собираться и работать и там. CI для
-  pull request этого не заметит, он работает только на Linux.
+- Если пишете код под `#[cfg(...)]`, не забудьте остальные системы: Мостик должен собираться и работать и там. CI
+  проверяет pull request на Linux и Windows, а ошибку на macOS не заметит.
 - На Linux есть GNOME и KDE, Wayland и X11. Не рассчитывайте на что-то одно.
 - Если на какой-то системе функцию сделать нельзя, договоритесь об этом в issue и не показывайте там её настройки.
 - Проверять на всех системах не обязательно: напишите в pull request, на каких не проверили.
@@ -148,8 +148,8 @@ Mostik works on Linux, Windows and macOS. **Write a new feature for all three at
 
 - Look for a shared way first: in Tauri or in the dependencies we already have. Code for one system is only for when
   there is no shared way.
-- If you write code under `#[cfg(...)]`, remember the other systems: Mostik must build and work there too. CI on a pull
-  request will not notice, it runs on Linux only.
+- If you write code under `#[cfg(...)]`, remember the other systems: Mostik must build and work there too. CI checks a
+  pull request on Linux and Windows, but will not notice an error on macOS.
 - Linux means GNOME and KDE, Wayland and X11. Do not count on just one of them.
 - If a feature cannot be made on some system, agree on that in the issue, and do not show its settings there.
 - You do not have to test on every system: say in the pull request which ones you did not test on.
