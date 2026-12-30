@@ -1,4 +1,4 @@
-## 0.12.6 - 2026.12.31
+## 0.13.0 - 2026.12.31
 
 ### Changed
 * CI проверяет сборку и тесты на Windows в каждом pull request и в `dev` ([#188](https://github.com/mostik-dev/Mostik/issues/188)).
