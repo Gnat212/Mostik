@@ -32,7 +32,7 @@ pub(super) fn InlineEditor(msg: Message) -> impl IntoView {
     let c = ctx();
     // Mentions are edited by name and sent back as ids.
     let base = ops::EditBase::new(c, msg.clone());
-    let shown = base.shown.clone();
+    let shown = ops::edit_text(c, &base);
     let base = StoredValue::new(base);
     // The line may have been built again while the user was typing, or the user may have edited
     // another message meanwhile: go on with the draft of this message's editor.
@@ -48,7 +48,7 @@ pub(super) fn InlineEditor(msg: Message) -> impl IntoView {
     // and then goes by the text saved.
     let busy = Memo::new({
         let key = (msg.chat_id.clone(), msg.ts);
-        move |_| c.saving_edits.with(|s| s.contains(&key))
+        move |_| c.saving_edits.with(|s| s.contains_key(&key))
     });
     let built_busy = busy.get_untracked();
     Effect::new(move |was: Option<bool>| {
@@ -658,7 +658,7 @@ fn MessageField(thread: bool) -> impl IntoView {
                         .max_by_key(|m| m.ts)
                         .cloned()
                 });
-                if let Some(m) = last.filter(|m| !ops::edit_saving(c, m)) {
+                if let Some(m) = last {
                     ev.prevent_default();
                     c.editing_in_thread.set(thread);
                     c.editing.set(Some(m));

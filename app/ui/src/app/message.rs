@@ -1127,10 +1127,6 @@ pub(super) fn message_menu_items(
             {may_edit.then(|| view! {
                 <button class="menu-icon-item" on:click=move |_| {
                     close_menus(c);
-                    // The edit before it is still on its way: this one would undo it.
-                    if ops::edit_saving(c, &m_edit) {
-                        return;
-                    }
                     c.editing_in_thread.set(in_pane);
                     c.editing.set(Some(m_edit.clone()));
                 }>{menu_item(I::Pencil, tr().edit)}</button>

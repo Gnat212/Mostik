@@ -37,7 +37,7 @@ pub use dates::{jump_to_date, jump_to_recent, load_newer};
 pub use links::{JoinOffer, join_offered, joining_link, message_link, open_release, open_url};
 pub use messages::{
     Aside, EditBase, KeptUnread, Outgoing, Picks, ReplyTarget, attach_files, attach_picked, can_edit_failed,
-    cancel_file, delete, detach_file, drop_upload, edit, edit_failed, edit_saving, forget_outgoing, forward,
+    cancel_file, delete, detach_file, drop_upload, edit, edit_failed, edit_text, forget_outgoing, forward,
     has_attachments, mark_unread, on_their_way, picked_error, pin_message, remove_failed_file, retry_upload, send,
     sent_aside, start_reply, toggle_important, toggle_reaction, typing, upload_progress,
 };

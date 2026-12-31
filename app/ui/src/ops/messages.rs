@@ -360,10 +360,7 @@ fn start_send(c: Ctx, mut out: Outgoing) {
                 match result {
                     Ok(message) => {
                         acknowledge(c, &key, &payload);
-                        // Telemost had it from an attempt before, maybe with other switches: it is as it came.
-                        if as_it_is(c, &message).is_none() {
-                            upsert(c, message, None);
-                        }
+                        take_sent(c, message);
                     }
                     Err(why) => fail_text(c, &key, &out, why),
                 }
@@ -614,7 +611,7 @@ async fn upload(c: Ctx, id: String) {
     let failure = match result {
         Ok(sent) => {
             for message in sent.messages {
-                upsert(c, message, None);
+                take_sent(c, message);
             }
             sent.unsent
                 .map(|rest| (rest.why, Some((named_text(c, &rest.text), sent.sent_paths))))
@@ -1125,10 +1122,10 @@ async fn turn(key: MessageKey) -> Turn {
 /// Replaces the text of `m`. The new text goes over the message as it is now: `m` is the copy
 /// taken when the editor opened, and its reactions and marks may have changed since.
 pub async fn edit(c: Ctx, m: Message, text: String) -> Result<(), String> {
+    let key = (m.chat_id.clone(), m.ts);
+    c.saving_edits.update(|s| _ = s.insert(key.clone(), text.clone()));
     // The people the editor showed by name, as they were in `m`.
     let text = with_mention_ids(c, &text, &named_text(c, &m.text).1);
-    let key = (m.chat_id.clone(), m.ts);
-    c.saving_edits.update(|s| _ = s.insert(key.clone()));
     let turn = turn(key.clone()).await;
     let sent = if c.live {
         bridge::edit_message(&m, &text, edited_whole(as_it_is(c, &m).as_ref())).await
@@ -1170,11 +1167,24 @@ fn as_it_is(c: Ctx, m: &Message) -> Option<Message> {
     })
 }
 
-/// Whether an edit of `m` is on its way: another editor of it would start from the text before that
-/// edit and, saved, undo it.
-pub fn edit_saving(c: Ctx, m: &Message) -> bool {
+/// Takes message `m` as the answer to its sending has it. Its push may have come before, also from an attempt
+/// before with other switches, and an edit or its deletion after that: what is there is newer.
+fn take_sent(c: Ctx, m: Message) {
+    let known = c
+        .snap
+        .with_untracked(|s| s.messages.iter().any(|x| x.chat_id == m.chat_id && x.ts == m.ts));
+    if !known && !c.deleted.with_untracked(|d| super::chats::is_deleted(d, &m)) {
+        upsert(c, m, None);
+    }
+}
+
+/// The text a new editor of message `base` opens with: the message's own, or while an edit of it is on its way the
+/// text that saves (#184), as going on from the one before it would undo that edit.
+pub fn edit_text(c: Ctx, base: &EditBase) -> String {
+    let key = (base.msg.chat_id.clone(), base.msg.ts);
     c.saving_edits
-        .with_untracked(|s| s.contains(&(m.chat_id.clone(), m.ts)))
+        .with_untracked(|s| s.get(&key).cloned())
+        .unwrap_or_else(|| base.shown.clone())
 }
 
 /// What an editor of a message goes by: the message and its text as the editor shows it, with the people
@@ -1514,11 +1524,6 @@ async fn forward_message(c: Ctx, m: Message, to: ChatId, text: String) -> Result
         let sent = bridge::forward_message(&m, &to.0, &text, payload_id).await;
         forward_answered(&key, now_mcs(), sent.is_ok());
         let sent = sent?;
-        // Telemost had it from the attempt before: what has come of it is newer than what is made here.
-        let known = |s: &Snapshot| s.messages.iter().any(|x| x.chat_id == to && x.ts == sent.ts);
-        if c.snap.with_untracked(known) {
-            return Ok(());
-        }
         (sent.ts, sent.seq_no)
     } else {
         (now_mcs(), 0)
@@ -1558,7 +1563,7 @@ async fn forward_message(c: Ctx, m: Message, to: ChatId, text: String) -> Result
         personal_mention: false,
         reads: None,
     };
-    upsert(c, message, None);
+    take_sent(c, message);
     Ok(())
 }
 
@@ -1602,17 +1607,46 @@ mod tests {
         m.text = "X".into();
         c.snap.update(|s| s.messages = vec![m.clone()]);
         let base = EditBase::new(c, m.clone());
-        assert!(base.unchanged(" X ") && !edit_saving(c, &m));
-        let saved = std::pin::pin!(edit(c, m.clone(), "Y".into()))
-            .poll(&mut std::task::Context::from_waker(std::task::Waker::noop()));
-        assert_eq!(saved, std::task::Poll::Ready(Ok(())));
-        assert!(!edit_saving(c, &m));
+        assert!(base.unchanged(" X "));
+        assert_eq!(edit_text(c, &base), "X");
+        // On its way: "Edit" opens an editor with the text being saved (#184).
+        let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
+        let before = Turn((m.chat_id.clone(), m.ts));
+        CHANGING.with_borrow_mut(|all| all.insert(before.0.clone(), vec![]));
+        let mut save = std::pin::pin!(edit(c, m.clone(), "Y".into()));
+        assert_eq!(save.as_mut().poll(&mut cx), std::task::Poll::Pending);
+        assert_eq!(edit_text(c, &EditBase::new(c, m.clone())), "Y");
+        drop(before);
+        assert_eq!(save.as_mut().poll(&mut cx), std::task::Poll::Ready(Ok(())));
+        assert!(c.saving_edits.with_untracked(HashMap::is_empty));
         let base = base.renewed(c);
         assert!(base.unchanged("Y") && !base.unchanged("X"));
         assert_eq!(base.msg.text, "Y");
         // Deleted meanwhile: nothing newer to go by.
         c.snap.update(|s| s.messages.clear());
         assert!(base.renewed(c).unchanged("Y"));
+    }
+
+    /// The answer to a sending comes after its push, and after what was done with the message since: an edit stays,
+    /// and one deleted does not come back.
+    #[test]
+    fn a_late_answer_to_a_sending_changes_nothing() {
+        let c = crate::ops::test_ctx();
+        let mut m = mostik_core::mock::demo(0).messages.remove(0);
+        c.snap.update(|s| s.messages.clear());
+        let texts = || {
+            c.snap
+                .with_untracked(|s| s.messages.iter().map(|m| m.text.clone()).collect::<Vec<_>>())
+        };
+        m.text = "sent".into();
+        take_sent(c, m.clone());
+        assert_eq!(texts(), ["sent"]);
+        c.snap.update(|s| s.messages[0].text = "edited".into());
+        take_sent(c, m.clone());
+        assert_eq!(texts(), ["edited"]);
+        super::super::snapshot::remove(c, &m.chat_id, m.ts, None);
+        take_sent(c, m);
+        assert!(texts().is_empty());
     }
 
     /// "Retry" on a message that was not sent shows the latest messages of its feed or thread only where that

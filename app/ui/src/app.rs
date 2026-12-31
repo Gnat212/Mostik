@@ -49,7 +49,7 @@ pub(crate) mod viewer;
 mod views;
 mod voice;
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 
 use leptos::ev;
@@ -171,7 +171,7 @@ pub(crate) fn new_ctx(live: bool, win_w: f64, now: f64) -> Ctx {
         date_picker: RwSignal::new(None),
         editing: RwSignal::new(None),
         editing_in_thread: RwSignal::new(false),
-        saving_edits: RwSignal::new(HashSet::new()),
+        saving_edits: RwSignal::new(HashMap::new()),
         confirm_delete: RwSignal::new(None),
         confirm_leave: RwSignal::new(None),
         picker: RwSignal::new(None),
