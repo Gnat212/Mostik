@@ -11,7 +11,7 @@
 - Исправление ошибки или небольшую правку присылайте сразу, pull request'ом.
 - Для новой функции, нового внешнего вида, новой зависимости или правки в нескольких частях сначала откройте
   [issue](https://github.com/mostik-dev/Mostik/issues). О подходе проще договориться до того, как написан код.
-- Как собрать и запустить Мостик, написано в [README](README.md#сборка-из-исходников).
+- Как собрать и запустить Мостик, написано в [docs/build.md](docs/build.md).
 
 ## Где какой код
 
@@ -117,7 +117,7 @@ Thanks for helping! Issues and pull requests are welcome in English or Russian.
 - For a new feature, a new look, a new dependency or a change across several parts, open an
   [issue](https://github.com/mostik-dev/Mostik/issues) first. It is easier to agree on the approach before the code
   is written.
-- How to build and run Mostik is in the [README](README.md#сборка-из-исходников).
+- How to build and run Mostik is in [docs/build.md](docs/build.md) (in Russian).
 
 ## Where code goes
 
