@@ -49,10 +49,10 @@ pub(super) fn insert_text(area: &web_sys::HtmlElement, text: &str, drop_before: 
     value
 }
 
-/// The text of the field without the selection and the `drop_before` characters before it.
+/// The text of the field with a space in place of the selection and the `drop_before` characters before it.
 pub(super) fn text_without(area: &web_sys::HtmlElement, drop_before: usize) -> String {
     let (start, end) = selection(area);
-    insert_into(&crate::editor::value(area), start, end, "", drop_before).0
+    insert_into(&crate::editor::value(area), start, end, " ", drop_before).0
 }
 
 /// The name typed after `@` at the end of `before`, the text before the caret, for mention suggestions; may be

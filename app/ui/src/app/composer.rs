@@ -30,18 +30,19 @@ use super::state::{ctx, enter_sends};
 #[component]
 pub(super) fn InlineEditor(msg: Message) -> impl IntoView {
     let c = ctx();
-    // Mentions are edited by name and sent back as ids.
-    let base = ops::EditBase::new(c, msg.clone());
-    let shown = ops::edit_text(c, &base);
-    let base = StoredValue::new(base);
     // The line may have been built again while the user was typing, or the user may have edited
     // another message meanwhile: go on with the draft of this message's editor.
     let key = DraftKey::Edit(msg.chat_id.clone(), msg.ts);
-    let (initial, caret) = match c.drafts.with_untracked(|d| d.get(&key).cloned()) {
+    let draft = c.drafts.with_untracked(|d| d.get(&key).cloned());
+    // Mentions are edited by name and sent back as ids.
+    let picked = draft.as_ref().map(|d| d.picked.clone()).unwrap_or_default();
+    let base = ops::EditBase::new(c, msg.clone(), picked);
+    let (initial, caret) = match draft {
         // Emptied on purpose is a draft too.
         Some(draft) => (draft.text, draft.caret),
-        None => (shown, None),
+        None => (ops::edit_text(c, &base), None),
     };
+    let base = StoredValue::new(base);
     let caret = caret.unwrap_or(utf16_len(&initial));
     let text = RwSignal::new(initial);
     // Of the message, not of this editor: one built again while an edit of it is on its way waits for that too,
@@ -68,6 +69,7 @@ pub(super) fn InlineEditor(msg: Message) -> impl IntoView {
             }
             let caret = area.get_untracked().and_then(|el| selection(&el).1);
             drafts::set_text(c, &key, &text, caret);
+            base.with_value(|b| drafts::set_picked(c, &key, &b.picked));
         }
     });
     let initial = text.get_untracked();

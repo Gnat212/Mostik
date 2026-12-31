@@ -40,7 +40,6 @@ pub use messages::{
     cancel_file, delete, detach_file, drop_upload, edit, edit_failed, edit_text, forget_outgoing, forward,
     has_attachments, mark_unread, names_another, on_their_way, picked_error, pin_message, remove_failed_file,
     retry_upload, send, sent_aside, start_reply, toggle_important, toggle_reaction, typing, upload_progress,
-    with_mention_ids,
 };
 pub use nav::{
     Found, Search, Spot, close_details, close_profile, close_thread, feed_at_end, feed_spot, keep_feed_spot,

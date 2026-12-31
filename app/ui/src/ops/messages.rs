@@ -63,7 +63,7 @@ pub fn names_another(s: &Snapshot, text: &str, picked: &Picks, user: &User) -> b
 }
 
 /// Text to send: `@Name` mentions become `@<guid>`, the way Telemost writes them.
-pub fn with_mention_ids(c: Ctx, text: &str, picked: &Picks) -> String {
+pub(super) fn with_mention_ids(c: Ctx, text: &str, picked: &Picks) -> String {
     if !text.contains('@') {
         return text.to_owned();
     }
@@ -160,12 +160,19 @@ async fn send_text(c: Ctx, out: &Outgoing, send: TextSend) -> Result<Message, St
 /// Text as the user sees and edits it: `@<guid>` mentions become `@Name`, with whom they name.
 /// Of two people of one name the second stays `@<guid>`: the text would name the first one twice.
 pub fn named_text(c: Ctx, text: &str) -> (String, Picks) {
+    named_beside(c, text, &Picks::new())
+}
+
+/// As [`named_text`], for a text shown where names mean the people `picked` already.
+fn named_beside(c: Ctx, text: &str, picked: &Picks) -> (String, Picks) {
     if !text.contains('@') {
         return (text.to_owned(), Picks::new());
     }
-    let (text, named) = c
-        .snap
-        .with_untracked(|s| s.mention_names().with(|who| markup::ids_to_distinct_names(text, who)));
+    let mut names = c.snap.with_untracked(Snapshot::mention_names);
+    names
+        .ids
+        .retain(|(id, name)| picked.get(name).is_none_or(|user| user.0 == *id));
+    let (text, named) = names.with(|who| markup::ids_to_distinct_names(text, who));
     (text, named.into_iter().map(|(name, id)| (name, UserId(id))).collect())
 }
 
@@ -1231,8 +1238,10 @@ pub struct EditBase {
 }
 
 impl EditBase {
-    pub fn new(c: Ctx, msg: Message) -> Self {
-        let (shown, picked) = named_text(c, &msg.text);
+    /// `picked` are the people the names in the editor mean already, if it has a draft.
+    pub fn new(c: Ctx, msg: Message, mut picked: Picks) -> Self {
+        let (shown, named) = named_beside(c, &msg.text, &picked);
+        picked.extend(named);
         EditBase { msg, shown, picked }
     }
 
@@ -1241,10 +1250,7 @@ impl EditBase {
     /// whom they did: of two people of one name another may be the first now.
     pub fn renewed(self, c: Ctx) -> Self {
         match as_it_is(c, &self.msg) {
-            Some(now) => Self {
-                picked: self.picked,
-                ..Self::new(c, now)
-            },
+            Some(now) => Self::new(c, now, self.picked),
             None => self,
         }
     }
@@ -1672,11 +1678,11 @@ mod tests {
                 .extend([&one, &two].map(|id| User::named(UserId(id.clone()), "Anna")));
             s.messages = vec![m.clone()];
         });
-        let base = EditBase::new(c, m);
+        let base = EditBase::new(c, m, Picks::new());
         assert_eq!(base.shown, format!("@Anna @{two}"));
         c.snap.update(|s| s.messages[0].text = format!("@{two} @{one}"));
         let base = base.renewed(c);
-        assert_eq!(base.shown, format!("@Anna @{one}"));
+        assert!(base.unchanged(&format!("@{two} @Anna")));
         let typed = format!("@{two} @Anna!");
         assert_eq!(with_mention_ids(c, &typed, &base.picked), format!("@{two} @{one}!"));
     }
@@ -1689,7 +1695,7 @@ mod tests {
         let mut m = mostik_core::mock::demo(0).messages.remove(0);
         m.text = "X".into();
         c.snap.update(|s| s.messages = vec![m.clone()]);
-        let base = EditBase::new(c, m.clone());
+        let base = EditBase::new(c, m.clone(), Picks::new());
         assert!(base.unchanged(" X "));
         assert_eq!(edit_text(c, &base), "X");
         // On its way: "Edit" opens an editor with the text being saved (#184).
@@ -1698,7 +1704,7 @@ mod tests {
         CHANGING.with_borrow_mut(|all| all.insert(before.0.clone(), vec![]));
         let mut save = std::pin::pin!(edit(c, m.clone(), "Y".into(), Picks::new()));
         assert_eq!(save.as_mut().poll(&mut cx), std::task::Poll::Pending);
-        assert_eq!(edit_text(c, &EditBase::new(c, m.clone())), "Y");
+        assert_eq!(edit_text(c, &EditBase::new(c, m.clone(), Picks::new())), "Y");
         drop(before);
         assert_eq!(save.as_mut().poll(&mut cx), std::task::Poll::Ready(Ok(())));
         assert!(c.saving_edits.with_untracked(HashMap::is_empty));
