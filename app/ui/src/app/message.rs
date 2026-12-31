@@ -205,15 +205,17 @@ pub(super) fn MessageRow(
         view! { <span class=class data-tip-delay="500" on:mouseover=time_tip>{time::hm(ts)}</span> }
     };
     // The lines of a look at `spot`: the name, the time and the mark.
+    // Share the captured handlers: copying them into the header and both ends of the text
+    // overflows the debug Wasm stack when Leptos builds a feed row.
     let lines = {
         let name = name.clone();
-        move |form: &Form, spot: Spot| {
+        std::sync::Arc::new(move |form: &Form, spot: Spot| {
             form.drawn(spot, |piece| match piece {
                 Piece::Name { authors } => name(if authors { form.names } else { 0 }).into_any(),
                 Piece::Time { hover } => time(if hover { "msg-time on-hover" } else { "msg-time" }).into_any(),
                 Piece::Check => view! { <Check mark=mark/> }.into_any(),
             })
-        }
+        })
     };
     let header = {
         let lines = lines.clone();
