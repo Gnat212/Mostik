@@ -164,7 +164,7 @@ pub fn join_offered(c: Ctx, offer: JoinOffer) {
             }
         });
         // Signed out meanwhile, even if signed in again: the answer is of the session before.
-        let ready = c.phase.with_untracked(|p| *p == Phase::Ready) && super::session::session() == session;
+        let ready = super::session::goes_on_in(c, session);
         match joined {
             // Another connection by now: its snapshot says whether the user is in the chat.
             Ok(None) => {}

@@ -35,8 +35,12 @@ pub type Picks = BTreeMap<String, UserId>;
 /// is unique. One called "all" only when picked: typed, `@all` is everyone.
 fn mention_targets(s: &Snapshot, picked: &Picks) -> Vec<(String, String)> {
     let mut known: Vec<(String, String)> = picked.iter().map(|(name, id)| (name.clone(), id.0.clone())).collect();
+    let mut of_name: HashMap<&str, usize> = HashMap::new();
+    for u in &s.users {
+        *of_name.entry(&u.display_name).or_default() += 1;
+    }
     for u in s.users.iter().filter(|u| u.has_name()) {
-        let unique = s.users.iter().filter(|x| x.display_name == u.display_name).count() == 1;
+        let unique = of_name.get(u.display_name.as_str()) == Some(&1);
         let everyone = u.display_name.eq_ignore_ascii_case(markup::MENTION_ALL);
         if unique && !everyone && !picked.contains_key(&u.display_name) {
             known.push((u.display_name.clone(), u.id.0.clone()));
@@ -141,11 +145,14 @@ async fn send_text(c: Ctx, out: &Outgoing, send: TextSend) -> Result<Message, St
 }
 
 /// Text as the user sees and edits it: `@<guid>` mentions become `@Name`, with whom they name.
+/// Of two people of one name the second stays `@<guid>`: the text would name the first one twice.
 pub fn named_text(c: Ctx, text: &str) -> (String, Picks) {
-    let (text, named) = c.snap.with_untracked(|s| {
-        s.mention_names()
-            .with(|who| mostik_core::markup::ids_to_names(text, who))
-    });
+    if !text.contains('@') {
+        return (text.to_owned(), Picks::new());
+    }
+    let (text, named) = c
+        .snap
+        .with_untracked(|s| s.mention_names().with(|who| markup::ids_to_distinct_names(text, who)));
     (text, named.into_iter().map(|(name, id)| (name, UserId(id))).collect())
 }
 
@@ -329,9 +336,12 @@ fn start_send(c: Ctx, mut out: Outgoing) {
         |text| with_mention_ids(c, text, &picked),
         || c.snap.with_untracked(Snapshot::mention_names),
     );
-    // Restored to the field and edited, it mentions the same people, whoever else is known by then.
+    // Restored to the field and edited, it mentions the same people, whoever else is known by then. The text stays as
+    // it was written: a name in it is of the one picked for it, whom else of that name an id mentions there.
     for part in &out.parts {
-        out.picked.extend(named_text(c, part).1);
+        for (name, id) in named_text(c, part).1 {
+            out.picked.entry(name).or_insert(id);
+        }
     }
     let Some(key) = enqueue_text(&mut c.outbox.write(), &mut c.sending.write(), out) else {
         return;
@@ -419,7 +429,7 @@ pub(super) fn acknowledge(c: Ctx, key: &DraftKey, payload: &str) {
     if c.outbox.with_untracked(|o| o.iter().any(|m| m.matches(key, payload))) {
         let upload_id = c
             .outbox
-            .try_update(|o| confirm_pending(o, key, payload, |s| named_text(c, s).0))
+            .try_update(|o| confirm_pending(o, key, payload, |s| named_text(c, s)))
             .flatten();
         if let Some(id) = upload_id {
             spawn_local(upload(c, id));
@@ -428,18 +438,23 @@ pub(super) fn acknowledge(c: Ctx, key: &DraftKey, payload: &str) {
         .drafts
         .with_untracked(|all| all.get(key).is_some_and(|d| d.retry.is_some()))
     {
-        c.drafts
-            .update(|all| confirm_restored(all, key, payload, |s| escaped_text(c, &named_text(c, s).0)));
+        c.drafts.update(|all| {
+            confirm_restored(all, key, payload, |s| {
+                let (text, picked) = named_text(c, s);
+                (escaped_text(c, &text), picked)
+            });
+        });
     }
 }
 
 /// Hand off the files exactly once, when the final part of a pending reply is confirmed.
-/// A late echo for a failed send leaves its files for an explicit retry.
+/// A late echo for a failed send leaves its files for an explicit retry. `display` tells the text of the parts left
+/// ([`named_text`]) with whom it names: a name in the part confirmed may be of another person.
 fn confirm_pending(
     outbox: &mut Vec<Outgoing>,
     key: &DraftKey,
     payload: &str,
-    display: impl FnOnce(&str) -> String,
+    display: impl FnOnce(&str) -> (String, Picks),
 ) -> Option<String> {
     let i = outbox.iter().position(|m| m.matches(key, payload))?;
     let out = &mut outbox[i];
@@ -456,11 +471,16 @@ fn confirm_pending(
         return out.failed.is_none().then(|| out.id.clone());
     }
     out.text_part = out.text_part.map(|n| n + 1);
-    out.text = display(&out.parts.make_contiguous().join("\n"));
+    (out.text, out.picked) = display(&out.parts.make_contiguous().join("\n"));
     None
 }
 
-fn confirm_restored(all: &mut drafts::Drafts, key: &DraftKey, payload: &str, display: impl FnOnce(&str) -> String) {
+fn confirm_restored(
+    all: &mut drafts::Drafts,
+    key: &DraftKey,
+    payload: &str,
+    display: impl FnOnce(&str) -> (String, Picks),
+) {
     let Some(draft) = all.get_mut(key) else { return };
     let Some(retry) = draft.retry.as_mut().filter(|r| r.send.payload(0) == payload) else {
         return;
@@ -479,7 +499,7 @@ fn confirm_restored(all: &mut drafts::Drafts, key: &DraftKey, payload: &str, dis
     draft.reply = None;
     draft.options.follows = true;
     draft.caret = None;
-    draft.text = display(&retry.parts.make_contiguous().join("\n"));
+    (draft.text, draft.picked) = display(&retry.parts.make_contiguous().join("\n"));
 }
 
 fn take_pending(outbox: &mut Vec<Outgoing>, id: &str) -> Option<Outgoing> {
@@ -2079,6 +2099,11 @@ mod tests {
         assert_eq!(list, vec![new, file("pasted", 1, 0)]);
     }
 
+    /// A text left to send, with no one named in it.
+    fn as_it_was(text: &str) -> (String, Picks) {
+        (text.to_owned(), Picks::new())
+    }
+
     #[test]
     fn one_text_worker_per_place_keeps_parts_in_order_and_retries_at_the_end() {
         let mut first = outgoing();
@@ -2103,7 +2128,7 @@ mod tests {
         let (_, send) = next_text(&rows, &key).unwrap();
         assert_eq!(send.id, "one");
         assert_eq!(send.part, 0);
-        assert_eq!(confirm_pending(&mut rows, &key, &send.payload(0), str::to_owned), None);
+        assert_eq!(confirm_pending(&mut rows, &key, &send.payload(0), as_it_was), None);
         let (_, tail) = next_text(&rows, &key).unwrap();
         assert_eq!(tail.id, "one");
         assert_eq!(tail.part, 1);
@@ -2148,7 +2173,7 @@ mod tests {
             let key = enqueue_text(&mut rows, &mut HashSet::new(), text).unwrap();
             let (_, send) = next_text(&rows, &key).unwrap();
             assert_eq!(send.id, "two");
-            assert_eq!(confirm_pending(&mut rows, &key, &send.payload(0), str::to_owned), None);
+            assert_eq!(confirm_pending(&mut rows, &key, &send.payload(0), as_it_was), None);
             assert!(next_text(&rows, &key).is_none());
             assert_eq!(rows, [upload]);
         }
@@ -2164,21 +2189,21 @@ mod tests {
         let mut second = outgoing();
         second.id = "two".into();
         let mut rows = vec![reply, second];
-        assert_eq!(confirm_pending(&mut rows, &key, &send.payload(0), str::to_owned), None);
+        assert_eq!(confirm_pending(&mut rows, &key, &send.payload(0), as_it_was), None);
         assert_eq!(next_text(&rows, &key).unwrap().1.id, "one");
         let mut timed_out = rows.clone();
         let last = send.payload(1);
         assert_eq!(
-            confirm_pending(&mut rows, &key, &last, str::to_owned).as_deref(),
+            confirm_pending(&mut rows, &key, &last, as_it_was).as_deref(),
             Some("one")
         );
-        assert_eq!(confirm_pending(&mut rows, &key, &last, str::to_owned), None);
+        assert_eq!(confirm_pending(&mut rows, &key, &last, as_it_was), None);
         assert!(rows[0].text.is_empty() && rows[0].text_part.is_none() && rows[0].options.follows);
         assert_eq!(rows[0].files, [video()]);
         assert_eq!(next_text(&rows, &key).unwrap().1.id, "two");
 
         timed_out[0].failed = Some("timeout".into());
-        assert_eq!(confirm_pending(&mut timed_out, &key, &last, str::to_owned), None);
+        assert_eq!(confirm_pending(&mut timed_out, &key, &last, as_it_was), None);
         let retry = take_failed(&mut timed_out, "one").unwrap();
         assert!(retry.text_part.is_none() && retry.text.is_empty());
         assert_eq!(retry.files, [video()]);
@@ -2202,7 +2227,7 @@ mod tests {
         let key = out.key();
         let send = out.text_send().unwrap();
         let mut rows = vec![out];
-        confirm_pending(&mut rows, &key, &send.payload(0), str::to_owned);
+        confirm_pending(&mut rows, &key, &send.payload(0), as_it_was);
         // Joining for display loses a blank line and would move the next split.
         let again = split::split_long(&rows[0].text, split::MESSAGE_LIMIT, &Default::default());
         assert_ne!(again[0], b);
@@ -2243,17 +2268,39 @@ mod tests {
             &mut rows,
             &DraftKey::Chat(out.chat.clone()),
             &send.payload(0),
-            str::to_owned,
+            as_it_was,
         );
-        confirm_pending(&mut rows, &key, &send.payload(1), str::to_owned);
+        confirm_pending(&mut rows, &key, &send.payload(1), as_it_was);
         assert_eq!(rows[0], out);
         for _ in 0..2 {
-            confirm_pending(&mut rows, &key, &send.payload(0), str::to_owned);
+            confirm_pending(&mut rows, &key, &send.payload(0), as_it_was);
             assert_eq!(rows[0].text, "second");
             assert!(!rows.iter().any(|m| m.matches(&key, &send.payload(0))));
         }
-        confirm_pending(&mut rows, &key, &send.payload(1), str::to_owned);
+        confirm_pending(&mut rows, &key, &send.payload(1), as_it_was);
         assert_eq!(rows, [other]);
+    }
+
+    /// The parts of a long message may name two people of one name: once the first part is confirmed, the text left,
+    /// in the outbox or back in the field, names whom its own parts do.
+    #[test]
+    fn the_text_left_names_the_person_of_its_own_part() {
+        let anna = |id: &str| Picks::from([("Anna".to_owned(), UserId(id.into()))]);
+        let named = |part: &str| ("@Anna".to_owned(), anna(part.trim_start_matches('@')));
+        let mut out = outgoing();
+        out.parts = ["@one".into(), "@two".into()].into();
+        out.picked = anna("one");
+        let key = out.key();
+        let sent = out.text_send().unwrap().payload(0);
+        let mut rows = vec![out.clone()];
+        confirm_pending(&mut rows, &key, &sent, named);
+        assert_eq!((rows[0].text.as_str(), &rows[0].picked), ("@Anna", &anna("two")));
+        let mut drafts = drafts::Drafts::from([(key.clone(), out.into_draft("@Anna\n@Anna".into()))]);
+        confirm_restored(&mut drafts, &key, &sent, named);
+        assert_eq!(
+            (drafts[&key].text.as_str(), &drafts[&key].picked),
+            ("@Anna", &anna("two"))
+        );
     }
 
     #[test]
@@ -2263,7 +2310,7 @@ mod tests {
         let key = out.key();
         let send = out.text_send().unwrap();
         let mut drafts = drafts::Drafts::from([(key.clone(), out.into_draft("first\nsecond".into()))]);
-        confirm_restored(&mut drafts, &key, &send.payload(0), str::to_owned);
+        confirm_restored(&mut drafts, &key, &send.payload(0), as_it_was);
         assert_eq!(drafts[&key].text, "second");
         let mut edited = drafts.clone();
         edited.insert(
@@ -2273,9 +2320,9 @@ mod tests {
                 ..Default::default()
             },
         );
-        confirm_restored(&mut edited, &key, &send.payload(1), str::to_owned);
+        confirm_restored(&mut edited, &key, &send.payload(1), as_it_was);
         assert_eq!(edited[&key].text, "new");
-        confirm_restored(&mut drafts, &key, &send.payload(1), str::to_owned);
+        confirm_restored(&mut drafts, &key, &send.payload(1), as_it_was);
         assert!(drafts.is_empty());
     }
 
@@ -2570,7 +2617,7 @@ mod tests {
         let send = out.text_send().unwrap();
         let mut rows = vec![out];
         for i in 0..3 {
-            confirm_pending(&mut rows, &key, &send.payload(i), str::to_owned);
+            confirm_pending(&mut rows, &key, &send.payload(i), as_it_was);
         }
         assert_eq!(rows[0].text, "last");
         let draft = rows.remove(0).into_draft("last".into());

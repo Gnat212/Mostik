@@ -129,6 +129,9 @@ pub fn in_own_words(why: &str) -> String {
         };
         return format!("{prefix}{}{of}", crate::i18n::tr().bad_answer);
     }
+    if let Some(file) = why.strip_suffix(mostik_ipc::cmd::SESSION_EXPIRED) {
+        return format!("{file}{}", crate::i18n::tr().session_expired);
+    }
     if let Some(most) = why.strip_prefix(mostik_ipc::cmd::COMMAND_TOO_LONG) {
         return crate::i18n::tr().command_too_long(most);
     }
@@ -232,6 +235,10 @@ mod tests {
             assert_eq!(
                 in_own_words(&format!("{prefix}bad server response: get_buckets: answer too large")),
                 format!("{prefix}{reason} (get_buckets)")
+            );
+            assert_eq!(
+                in_own_words(&format!("{prefix}{}", mostik_ipc::cmd::SESSION_EXPIRED)),
+                format!("{prefix}{}", crate::i18n::tr().session_expired)
             );
         }
     }
