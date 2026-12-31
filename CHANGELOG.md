@@ -6,6 +6,9 @@
 ### Changed
 * CI проверяет сборку и тесты на Windows в каждом pull request и в `dev` ([#188](https://github.com/mostik-dev/Mostik/issues/188)).
 
+### Fixed
+* Меню выше окна прокручивается, его подменю не выходят за край окна ([#183](https://github.com/mostik-dev/Mostik/issues/183)).
+
 ## 0.12.5 - 2026.12.30
 
 ### Changed

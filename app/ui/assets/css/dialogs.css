@@ -376,16 +376,16 @@
 .popover.menu button:hover { background: var(--highlight); color: #fff; }
 .popover.menu button.danger { color: var(--danger-text); }
 .popover.menu button.danger:hover { background: var(--badge); color: #fff; }
-/* The right-click menu opens at the cursor, above the whole window. */
-.popover.ctx-menu { position: fixed; right: auto; z-index: 50; }
-.ctx-menu .plugin-items { display: flex; flex-direction: column; flex: none; max-height: clamp(100px, calc(100vh - 380px), 40vh); overflow-y: auto; }
-.ctx-menu.subs-left .me-submenu { left: auto; right: 100%; }
+/* The right-click menu opens at the cursor, above the whole window; taller than the window, it scrolls. */
+.popover.ctx-menu { position: fixed; right: auto; z-index: 50; max-height: calc(100vh - 8px); overflow-y: auto; }
+.ctx-menu > * { flex: none; }
+.ctx-menu .plugin-items { display: flex; flex-direction: column; max-height: clamp(100px, calc(100vh - 380px), 40vh); overflow-y: auto; }
 /* The channel header's "⋮" menu, as in Slack: roomier than the right-click menus. */
 .ctx-menu.header-menu, .ctx-menu.day-menu { min-width: 260px; padding: 10px 0; }
 .ctx-menu.header-menu button, .ctx-menu.header-menu .menu-label,
 .ctx-menu.day-menu button, .ctx-menu.day-menu .menu-label { padding-left: 24px; padding-right: 24px; }
 .ctx-menu.day-menu .menu-sep { margin: 8px 0; }
-.ctx-menu.header-menu .me-submenu { top: -10px; padding: 10px 0; }
+.ctx-menu.header-menu .me-submenu { padding: 10px 0; }
 .ctx-menu.header-menu .menu-sep { margin: 8px 0; }
 .me-sub-btn svg { color: var(--text-muted); }
 .me-sub-btn:hover svg { color: inherit; }
