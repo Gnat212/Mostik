@@ -49,8 +49,21 @@ fn mention_targets(s: &Snapshot, picked: &Picks) -> Vec<(String, String)> {
     known
 }
 
+/// Whether `text` mentions another person by the name of `user`, picked before (`picked`). Mentioned by the name too,
+/// `user` would take that one's place: they are mentioned by their id, as in a text to edit.
+pub fn names_another(s: &Snapshot, text: &str, picked: &Picks, user: &User) -> bool {
+    let name = &user.display_name;
+    if picked.get(name).is_none_or(|id| *id == user.id) {
+        return false;
+    }
+    let sent = |picked: &Picks| markup::names_to_ids(text, &mention_targets(s, picked));
+    let mut then = picked.clone();
+    then.insert(name.clone(), user.id.clone());
+    sent(picked) != sent(&then)
+}
+
 /// Text to send: `@Name` mentions become `@<guid>`, the way Telemost writes them.
-pub(super) fn with_mention_ids(c: Ctx, text: &str, picked: &Picks) -> String {
+pub fn with_mention_ids(c: Ctx, text: &str, picked: &Picks) -> String {
     if !text.contains('@') {
         return text.to_owned();
     }
@@ -1141,11 +1154,11 @@ async fn turn(key: MessageKey) -> Turn {
 
 /// Replaces the text of `m`. The new text goes over the message as it is now: `m` is the copy
 /// taken when the editor opened, and its reactions and marks may have changed since.
-pub async fn edit(c: Ctx, m: Message, text: String) -> Result<(), String> {
+/// `picked` are the people the editor showed by name.
+pub async fn edit(c: Ctx, m: Message, text: String, picked: Picks) -> Result<(), String> {
     let key = (m.chat_id.clone(), m.ts);
     c.saving_edits.update(|s| _ = s.insert(key.clone(), text.clone()));
-    // The people the editor showed by name, as they were in `m`.
-    let text = with_mention_ids(c, &text, &named_text(c, &m.text).1);
+    let text = with_mention_ids(c, &text, &picked);
     let turn = turn(key.clone()).await;
     let sent = if c.live {
         bridge::edit_message(&m, &text, edited_whole(as_it_is(c, &m).as_ref())).await
@@ -1213,18 +1226,27 @@ pub fn edit_text(c: Ctx, base: &EditBase) -> String {
 pub struct EditBase {
     pub msg: Message,
     pub shown: String,
+    /// Whom the names in the editor mean.
+    pub picked: Picks,
 }
 
 impl EditBase {
     pub fn new(c: Ctx, msg: Message) -> Self {
-        let shown = named_text(c, &msg.text).0;
-        EditBase { msg, shown }
+        let (shown, picked) = named_text(c, &msg.text);
+        EditBase { msg, shown, picked }
     }
 
     /// An edit of the message on its way as the editor was built is over: the editor goes by the message as
-    /// it is now, or going back to the text before that edit would look like no change.
+    /// it is now, or going back to the text before that edit would look like no change. The names typed in it mean
+    /// whom they did: of two people of one name another may be the first now.
     pub fn renewed(self, c: Ctx) -> Self {
-        as_it_is(c, &self.msg).map_or(self, |now| Self::new(c, now))
+        match as_it_is(c, &self.msg) {
+            Some(now) => Self {
+                picked: self.picked,
+                ..Self::new(c, now)
+            },
+            None => self,
+        }
     }
 
     /// Whether `text` typed is the message's own.
@@ -1618,6 +1640,47 @@ mod tests {
     use super::super::session::gone_at_startup;
     use super::*;
 
+    /// Of two people of one name picked for one message, the second would take the place of the first.
+    #[test]
+    fn a_second_person_of_a_name_is_not_named() {
+        let anna = |id: &str| User::named(UserId(id.repeat(16)), "Anna");
+        let (one, two, bob) = (anna("a"), anna("b"), User::named(UserId("c".repeat(16)), "Bob"));
+        let mut s = mostik_core::mock::demo(0);
+        s.users = vec![one.clone(), two.clone(), bob];
+        let picked = Picks::from([("Anna".to_owned(), one.id.clone())]);
+        let another = |text, user| names_another(&s, text, &picked, user);
+        assert!(another("@Anna , ", &two));
+        assert!(!another("@Anna , ", &one));
+        // Right after a mention of someone else.
+        assert!(another("@Bob@Anna ", &two));
+        // The first is not in the text any more, or it is another name.
+        assert!(!another("hi ", &two));
+        assert!(!another("@Annabel ", &two));
+        assert!(!names_another(&s, "@Anna , ", &Picks::new(), &two));
+    }
+
+    /// The names in an editor left open mean the same people once its first edit is saved, though the message
+    /// mentions the two of one name the other way round by then.
+    #[test]
+    fn an_edit_saved_leaves_the_names_in_the_editor_as_they_were() {
+        let c = crate::ops::test_ctx();
+        let [one, two] = ["1", "2"].map(|n| format!("{}-0000-4000-8000-{}", n.repeat(8), n.repeat(12)));
+        let mut m = mostik_core::mock::demo(0).messages.remove(0);
+        m.text = format!("@{one} @{two}");
+        c.snap.update(|s| {
+            s.users
+                .extend([&one, &two].map(|id| User::named(UserId(id.clone()), "Anna")));
+            s.messages = vec![m.clone()];
+        });
+        let base = EditBase::new(c, m);
+        assert_eq!(base.shown, format!("@Anna @{two}"));
+        c.snap.update(|s| s.messages[0].text = format!("@{two} @{one}"));
+        let base = base.renewed(c);
+        assert_eq!(base.shown, format!("@Anna @{one}"));
+        let typed = format!("@{two} @Anna!");
+        assert_eq!(with_mention_ids(c, &typed, &base.picked), format!("@{two} @{one}!"));
+    }
+
     /// An editor built again while an edit of its message is on its way goes by the text that edit saved:
     /// going back to the text before it is a change to save.
     #[test]
@@ -1633,7 +1696,7 @@ mod tests {
         let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
         let before = Turn((m.chat_id.clone(), m.ts));
         CHANGING.with_borrow_mut(|all| all.insert(before.0.clone(), vec![]));
-        let mut save = std::pin::pin!(edit(c, m.clone(), "Y".into()));
+        let mut save = std::pin::pin!(edit(c, m.clone(), "Y".into(), Picks::new()));
         assert_eq!(save.as_mut().poll(&mut cx), std::task::Poll::Pending);
         assert_eq!(edit_text(c, &EditBase::new(c, m.clone())), "Y");
         drop(before);

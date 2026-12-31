@@ -20,7 +20,7 @@ use super::drafts::{self, DraftKey};
 use super::feed::typing_line;
 use super::field::{
     Suggestion, command_query, command_suggestions, emoji_query, insert_text, mention_query, mention_suggestions,
-    names_another, place_caret, selection, text_without,
+    place_caret, selection, text_without,
 };
 use super::message::{ReplyBar, human_size};
 use super::state::{ctx, enter_sends};
@@ -121,7 +121,7 @@ pub(super) fn InlineEditor(msg: Message) -> impl IntoView {
             let m = base.msg;
             let (close, edit_key) = (close.clone(), edit_key.clone());
             spawn_local(async move {
-                match ops::edit(c, m, t.clone()).await {
+                match ops::edit(c, m, t.clone(), base.picked).await {
                     // Only the editor that sent it closes, and not with more typed in it since: while the
                     // edit went, the user may have closed it and opened another one, of this very message
                     // too. Its signals are gone with it.
@@ -559,10 +559,16 @@ fn MessageField(thread: bool) -> impl IntoView {
             let name = crate::editor::before_caret(el).and_then(|before| query(&before));
             name.map(|name| name.chars().count())
         };
-        let named = field_key
-            .get_untracked()
-            .and_then(|key| c.drafts.with_untracked(|d| d.get(&key).map(|d| d.picked.clone())))
-            .unwrap_or_default();
+        // Another person of the name is in the text already.
+        let taken = |rest: &str, user: &User| {
+            let Some(key) = field_key.get_untracked() else {
+                return false;
+            };
+            c.drafts.with_untracked(|d| {
+                d.get(&key)
+                    .is_some_and(|d| c.snap.with_untracked(|s| ops::names_another(s, rest, &d.picked, user)))
+            })
+        };
         let picked = field.edit(|el| match pick {
             Suggestion::Emoji { glyph, code } => {
                 crate::emoji::remember(crate::emoji::Source::Text, glyph);
@@ -581,7 +587,7 @@ fn MessageField(thread: bool) -> impl IntoView {
             Suggestion::Person(_) | Suggestion::Channel(_) | Suggestion::All => {
                 let drop = typed(el, mention_query).map_or(0, |n| n + 1);
                 let name = match pick {
-                    Suggestion::Person(u) if names_another(&text_without(el, drop), &named, &u) => u.id.0,
+                    Suggestion::Person(u) if taken(&text_without(el, drop), &u) => u.id.0,
                     Suggestion::Person(u) => {
                         person = Some((u.display_name.clone(), u.id));
                         u.display_name

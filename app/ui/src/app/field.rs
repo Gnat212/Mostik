@@ -1,12 +1,11 @@
 //! The text of a message field in the DOM: its selection, markup around the selection, insertion,
 //! and the `@`, `:` and `/` suggestions. What these do to the text is in [`crate::text_edit`].
 
-use mostik_core::markup::{MENTION_ALL, names_to_ids};
+use mostik_core::markup::MENTION_ALL;
 use mostik_core::*;
 
 use super::state::ctx;
 use crate::bridge::PluginsState;
-use crate::ops::Picks;
 use crate::text_edit::{insert_into, wrap_text};
 
 /// Selection of the message field as UTF-16 offsets of its text (see [`crate::editor`]).
@@ -54,15 +53,6 @@ pub(super) fn insert_text(area: &web_sys::HtmlElement, text: &str, drop_before: 
 pub(super) fn text_without(area: &web_sys::HtmlElement, drop_before: usize) -> String {
     let (start, end) = selection(area);
     insert_into(&crate::editor::value(area), start, end, "", drop_before).0
-}
-
-/// Whether `text` mentions by the name of `user` another person of that name, picked before (`picked`). Mentioned by
-/// the name too, `user` would take that one's place: they are mentioned by their id, as in a text to edit.
-pub(super) fn names_another(text: &str, picked: &Picks, user: &User) -> bool {
-    let name = &user.display_name;
-    picked
-        .get(name)
-        .is_some_and(|id| *id != user.id && names_to_ids(text, &[(name.clone(), id.0.clone())]) != text)
 }
 
 /// The name typed after `@` at the end of `before`, the text before the caret, for mention suggestions; may be
@@ -193,22 +183,6 @@ pub(super) fn mention_suggestions(s: &Snapshot, chat: &ChatId, query: &str, limi
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    /// Of two people of one name picked for one message, the second would take the place of the first.
-    #[test]
-    fn a_second_person_of_a_name_is_not_named() {
-        let (one, two) = (
-            User::named(UserId("a".repeat(16)), "Anna"),
-            User::named(UserId("b".repeat(16)), "Anna"),
-        );
-        let picked = Picks::from([("Anna".to_owned(), one.id.clone())]);
-        assert!(names_another("@Anna , ", &picked, &two));
-        assert!(!names_another("@Anna , ", &picked, &one));
-        // The first is not in the text any more, or it is another name.
-        assert!(!names_another("hi ", &picked, &two));
-        assert!(!names_another("@Annabel ", &picked, &two));
-        assert!(!names_another("@Anna , ", &Picks::new(), &two));
-    }
 
     #[test]
     fn emoji_code_runs_to_the_cursor() {

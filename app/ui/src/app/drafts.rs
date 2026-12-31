@@ -233,7 +233,19 @@ pub fn set_text(c: Ctx, key: &DraftKey, text: &str, caret: Option<u32>) {
 /// `user` was picked from the suggestions for field `key`, which has `@name` in its text now.
 pub fn pick(c: Ctx, key: &DraftKey, name: String, user: UserId) {
     update(c, key, |d| {
-        d.change(|d| _ = d.picked.insert(name, user));
+        d.change(|d| {
+            // Another person of the name in a failed text makes it another message, also once typed back.
+            let failed = |d: &Draft| {
+                let retry = d.retry.as_ref()?;
+                let text = retry.before.as_ref().map_or(&d.text, |was| &was.text);
+                Some(crate::ops::with_mention_ids(c, text, &d.picked))
+            };
+            let was = failed(d);
+            d.picked.insert(name, user);
+            if failed(d) != was {
+                d.edited();
+            }
+        });
     });
 }
 
@@ -762,6 +774,35 @@ mod tests {
             (anew.schedule_retry, anew.schedule_at, anew.schedule_was),
             (None, None, None)
         );
+    }
+
+    /// The text of a failed message typed back is that message again, but not with another person of the name picked.
+    #[test]
+    fn another_person_picked_makes_a_failed_text_another_message() {
+        let c = crate::ops::test_ctx();
+        let key = DraftKey::Chat(ChatId("0/0/a".into()));
+        let failed = Draft {
+            text: "@Ann".into(),
+            picked: [("Ann".to_owned(), UserId("ann-1".into()))].into(),
+            retry: Some(TextRetry {
+                send: TextSend {
+                    id: "up-1".into(),
+                    part: 0,
+                },
+                parts: ["@ann-1".to_owned()].into(),
+                before: None,
+            }),
+            ..Draft::default()
+        };
+        for (user, same) in [("ann-1", true), ("ann-2", false)] {
+            put(c, &key, failed.clone());
+            set_text(c, &key, "@An", None);
+            // One not in the failed text changes nothing.
+            pick(c, &key, "Bob".into(), UserId("bob".into()));
+            pick(c, &key, "Ann".into(), UserId(user.into()));
+            set_text(c, &key, "@Ann ", None);
+            assert_eq!(get(c, &key).same_retry().is_some(), same, "{user}");
+        }
     }
 
     /// Two people of one name picked in two drafts stay apart, between runs too; the text emptied
