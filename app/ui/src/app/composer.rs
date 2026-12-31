@@ -20,7 +20,7 @@ use super::drafts::{self, DraftKey};
 use super::feed::typing_line;
 use super::field::{
     Suggestion, command_query, command_suggestions, emoji_query, insert_text, mention_query, mention_suggestions,
-    place_caret, selection,
+    names_another, place_caret, selection, text_without,
 };
 use super::message::{ReplyBar, human_size};
 use super::state::{ctx, enter_sends};
@@ -559,6 +559,10 @@ fn MessageField(thread: bool) -> impl IntoView {
             let name = crate::editor::before_caret(el).and_then(|before| query(&before));
             name.map(|name| name.chars().count())
         };
+        let named = field_key
+            .get_untracked()
+            .and_then(|key| c.drafts.with_untracked(|d| d.get(&key).map(|d| d.picked.clone())))
+            .unwrap_or_default();
         let picked = field.edit(|el| match pick {
             Suggestion::Emoji { glyph, code } => {
                 crate::emoji::remember(crate::emoji::Source::Text, glyph);
@@ -575,7 +579,9 @@ fn MessageField(thread: bool) -> impl IntoView {
                 value
             }
             Suggestion::Person(_) | Suggestion::Channel(_) | Suggestion::All => {
+                let drop = typed(el, mention_query).map_or(0, |n| n + 1);
                 let name = match pick {
+                    Suggestion::Person(u) if names_another(&text_without(el, drop), &named, &u) => u.id.0,
                     Suggestion::Person(u) => {
                         person = Some((u.display_name.clone(), u.id));
                         u.display_name
@@ -583,7 +589,6 @@ fn MessageField(thread: bool) -> impl IntoView {
                     Suggestion::Channel(n) => n,
                     _ => MENTION_ALL.to_owned(),
                 };
-                let drop = typed(el, mention_query).map_or(0, |n| n + 1);
                 insert_text(el, &format!("@{name} "), drop)
             }
         });
