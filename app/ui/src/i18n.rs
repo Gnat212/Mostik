@@ -3449,11 +3449,11 @@ impl Tr {
         }
     }
 
-    /// In how many chats of a section the plugin may do something.
+    /// In how many chats of a section the plugin may do something. On one line, next to the name of the section.
     pub fn access_count(&self, n: usize, all: usize) -> String {
         match self.lang {
-            Lang::Ru => format!("{n} из {all}"),
-            Lang::En => format!("{n} of {all}"),
+            Lang::Ru => format!("{n}\u{a0}из\u{a0}{all}"),
+            Lang::En => format!("{n}\u{a0}of\u{a0}{all}"),
         }
     }
 
