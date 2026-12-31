@@ -189,6 +189,12 @@ pub fn in_history(id: &ChatId, ts: Timestamp) -> bool {
     cursor(id).is_none_or(|start| ts >= start)
 }
 
+/// Whether the feed of chat `id` shows a message of time `ts`: one of the loaded history ([`in_history`]) and, with a
+/// stretch of it open, not one after its end `to` ([`super::stretch_of`]).
+pub fn in_feed(id: &ChatId, ts: Timestamp, to: Option<Timestamp>) -> bool {
+    to.is_none_or(|to| ts <= to) && in_history(id, ts)
+}
+
 pub(super) fn set_cursor(c: Ctx, id: &ChatId, ts: Option<Timestamp>) {
     let was = CURSOR.with_borrow_mut(|c| match ts {
         Some(ts) => c.insert(id.clone(), ts),

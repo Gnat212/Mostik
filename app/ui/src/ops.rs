@@ -28,12 +28,12 @@ use crate::app::Ctx;
 
 pub use calls::{call_request, call_user, focus_call, invite_to_call, leave_call, start_call};
 pub use chats::{
-    Front, drop_resume, front, front_changed, history_loaded, history_start, in_history, in_view, jump_pending,
+    Front, drop_resume, front, front_changed, history_loaded, history_start, in_feed, in_view, jump_pending,
     jump_placed, jump_thread, jump_to_message, last_jump, leave_chat, load_older, mark_chat_read, navigate, open_chat,
     pinned_message, read_end, recount_soon, resume_feed, saw_first_new, stop_older, take_renewed, track_front,
     uncovered,
 };
-pub use dates::{jump_to_date, jump_to_recent, load_newer};
+pub use dates::{jump_to_date, jump_to_recent, load_newer, stretch_of};
 pub use links::{JoinOffer, join_offered, joining_link, message_link, open_release, open_url};
 pub use messages::{
     Aside, EditBase, KeptUnread, Outgoing, Picks, ReplyTarget, attach_files, attach_picked, can_edit_failed,
@@ -42,9 +42,9 @@ pub use messages::{
     sent_aside, start_reply, toggle_important, toggle_reaction, typing, upload_progress,
 };
 pub use nav::{
-    Found, Search, Spot, close_details, close_profile, close_thread, feed_spot, keep_feed_spot, keep_members,
-    keep_search, keep_short_of_end, keep_thread_spot, members_view, on_leaving, open_details, page_over_panes,
-    rows_changed, show_page, take_search, thread_spot, unmeasured, visible_thread,
+    Found, Search, Spot, close_details, close_profile, close_thread, feed_at_end, feed_spot, keep_feed_spot,
+    keep_members, keep_search, keep_short_of_end, keep_thread_spot, members_view, on_leaving, open_details,
+    page_over_panes, show_page, take_search, thread_spot, unmeasured, visible_thread,
 };
 pub use people::{
     OWN_STATUS_EVERY, Opened, PRESENCE_EVERY, STATUS_MAX_CHARS, StatusChange, ask_shown, check_own_status,

@@ -95,7 +95,8 @@ pub struct Ctx {
     pub confirm_delete: RwSignal<Option<Message>>,
     /// Channel the user is about to leave from the sidebar menu: waits for confirmation.
     pub confirm_leave: RwSignal<Option<ChatId>>,
-    pub picker: RwSignal<Option<(ChatId, Timestamp)>>,
+    /// The message whose reaction picker is open, and whether in the thread pane: a thread's parent is also in the feed.
+    pub picker: RwSignal<Option<(ChatId, Timestamp, bool)>>,
     /// Where to open the reaction picker: the top right corner of the clicked button.
     pub picker_at: RwSignal<(f64, f64)>,
     /// Right-click menu (as in Slack, at the cursor).

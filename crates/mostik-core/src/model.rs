@@ -1280,12 +1280,11 @@ impl Snapshot {
     }
 
     /// Chat feed messages without thread replies, oldest first.
-    pub fn channel_messages(&self, chat: &ChatId) -> Vec<Message> {
-        let mut list: Vec<Message> = self
+    pub fn channel_messages(&self, chat: &ChatId) -> Vec<&Message> {
+        let mut list: Vec<&Message> = self
             .messages
             .iter()
             .filter(|m| &m.chat_id == chat && m.thread_parent.is_none())
-            .cloned()
             .collect();
         list.sort_by_key(|m| m.ts);
         list
@@ -1311,12 +1310,11 @@ impl Snapshot {
     }
 
     /// Thread replies, oldest first.
-    pub fn thread_replies(&self, chat: &ChatId, parent: Timestamp) -> Vec<Message> {
-        let mut list: Vec<Message> = self
+    pub fn thread_replies(&self, chat: &ChatId, parent: Timestamp) -> Vec<&Message> {
+        let mut list: Vec<&Message> = self
             .messages
             .iter()
             .filter(|m| &m.chat_id == chat && m.thread_parent == Some(parent))
-            .cloned()
             .collect();
         list.sort_by_key(|m| m.ts);
         list

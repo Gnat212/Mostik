@@ -532,7 +532,9 @@ fn SidebarSection(section: Section) -> impl IntoView {
                                 filter,
                                 hide_muted,
                                 now,
-                                c.drafts.with(|d| super::drafts::chat_has_text(d, &ch.id)),
+                                // Only that filter asks: else each letter typed would sort the sections anew.
+                                filter == SidebarFilter::Active
+                                    && c.drafts.with(|d| super::drafts::chat_has_text(d, &ch.id)),
                                 c.kept.with(|k| k.contains(&ch.id)),
                             )
                     })
