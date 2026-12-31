@@ -253,20 +253,13 @@ pub(super) fn BrowseChannelsDialog() -> impl IntoView {
                 j.insert(id.clone());
             });
             let id = id.clone();
-            let opens = ops::opens_next();
             spawn_local(async move {
-                match bridge::join_chat(&id.0).await {
-                    Ok(chat) => {
-                        let cid = ops::add_joined_channel(c.snap, c.kept, chat);
-                        // Only if this dialog is still open, not one opened again after it was closed.
-                        if !joining.is_disposed() {
-                            close();
-                        }
-                        if opens() {
-                            ops::open_chat(c, cid);
-                        }
+                if let Some(chat) = ops::join(c, id.clone()).await {
+                    // Only if this dialog is still open, not one opened again after it was closed.
+                    if !joining.is_disposed() {
+                        close();
                     }
-                    Err(e) => ops::failed(c, tr().err_join, e),
+                    ops::open_chat(c, chat);
                 }
                 joining.try_update(|j| j.remove(&id));
             });

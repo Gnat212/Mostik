@@ -26,7 +26,7 @@ use mostik_core::*;
 
 use crate::app::Ctx;
 
-pub use calls::{call_request, call_user, focus_call, invite_to_call, leave_call, opens_next, start_call};
+pub use calls::{call_request, call_user, focus_call, invite_to_call, leave_call, start_call};
 pub use chats::{
     Front, drop_resume, front, front_changed, history_loaded, history_start, in_feed, in_view, jump_pending,
     jump_placed, jump_thread, jump_to_message, last_jump, leave_chat, load_older, mark_chat_read, navigate, open_chat,
@@ -34,7 +34,7 @@ pub use chats::{
     uncovered,
 };
 pub use dates::{jump_to_date, jump_to_recent, load_newer, stretch_of};
-pub use links::{JoinOffer, join_offered, joining_link, message_link, open_release, open_url};
+pub use links::{JoinOffer, join, join_offered, joining_link, message_link, open_release, open_url};
 pub use messages::{
     Aside, EditBase, KeptUnread, Outgoing, Picks, ReplyTarget, attach_files, attach_picked, can_edit_failed,
     cancel_file, delete, detach_file, drop_upload, edit, edit_failed, edit_text, forget_outgoing, forward,

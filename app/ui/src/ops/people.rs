@@ -43,7 +43,9 @@ pub fn message_user(c: Ctx, user: UserId) {
         return;
     }
     let session = super::session::session();
-    let opens = super::calls::opens_next();
+    // Of two people asked for one after the other the last one opens.
+    super::calls::moved_on();
+    let moves = super::calls::moves();
     spawn_local(async move {
         let opened = bridge::open_dm(&user.0).await;
         if !super::session::goes_on_in(c, session) {
@@ -53,7 +55,7 @@ pub fn message_user(c: Ctx, user: UserId) {
             Ok(dm) => {
                 let id = add_direct_chat(c, dm);
                 // Where the user is now, if they have gone elsewhere meanwhile, stays.
-                if opens() {
+                if super::calls::moves() == moves {
                     open_chat(c, id);
                 }
             }

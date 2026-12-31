@@ -63,14 +63,6 @@ pub(super) fn moves() -> u64 {
     MOVES.get()
 }
 
-/// A chat is asked for that opens once Telemost has answered. What this returns tells whether it still is to: not once
-/// the user has gone elsewhere, nor when another was asked for after it.
-pub fn opens_next() -> impl Fn() -> bool + Copy {
-    moved_on();
-    let at = moves();
-    move || moves() == at
-}
-
 /// Counts every change of where the user is, as it is made: a chat left and come back to is two.
 /// A thread, profile or details opened in the chat, and its "Files" or "Pinned" tab, count too.
 pub(super) fn count_moves(
