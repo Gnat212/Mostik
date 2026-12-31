@@ -2,9 +2,9 @@
 
 <img src="app/ui/assets/app-icon.png" width="96" alt="">
 
-# Мостик
+# Мостик: чат Яндекс Телемост
 
-**Чаты Яндекс Телемоста в отдельном красивом приложении для Linux, Windows и macOS**
+**Для Linux, Windows и macOS. Бесплатно, с открытым кодом**
 
 [![Последняя версия](https://img.shields.io/github/v/release/mostik-dev/Mostik?label=%D0%B2%D0%B5%D1%80%D1%81%D0%B8%D1%8F)](https://github.com/mostik-dev/Mostik/releases/latest)
 [![Лицензия MIT](https://img.shields.io/github/license/mostik-dev/Mostik?label=%D0%BB%D0%B8%D1%86%D0%B5%D0%BD%D0%B7%D0%B8%D1%8F)](LICENSE)
