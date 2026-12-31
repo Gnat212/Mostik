@@ -8,6 +8,7 @@ use leptos::html;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use mostik_core::*;
+use mostik_ipc::plugins::limits::MAX_GROUP_MINUTES;
 
 use crate::i18n::{NotePart, tr};
 use crate::icons::{I, Icon};
@@ -1728,7 +1729,11 @@ pub(super) fn Feed(
         roles: StoredValue::default(),
     };
     let window = Memo::new(move |_| {
-        let of_look = |minutes: u16| Timestamp::from(minutes) * 60_000_000;
+        // All of a day is however long the day is: 25 hours when the clocks go back.
+        let of_look = |minutes: u16| match minutes {
+            MAX_GROUP_MINUTES => Timestamp::MAX,
+            _ => Timestamp::from(minutes) * 60_000_000,
+        };
         let group = c.look.with(|l| l.now.as_ref().map(|l| of_look(l.group)));
         group.unwrap_or(GROUPING_WINDOW_MCS)
     });
