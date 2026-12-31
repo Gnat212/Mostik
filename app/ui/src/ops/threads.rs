@@ -1488,16 +1488,26 @@ pub fn load_threads(c: Ctx) {
 }
 
 /// The messages the threads are under, as Telemost has them now with the pushes since `mark`, when the list was asked
-/// for: a copy loaded before a reconnection may be of before an edit, and shows in the list of threads instead.
+/// for: a copy loaded before a reconnection may be of before an edit or of fewer replies, and shows in the list of
+/// threads instead. A reply that comes next is counted on both.
 fn refresh_parents(c: Ctx, threads: &mut [FollowedThread], mark: u64) {
     for t in threads {
         super::chats::keep_changes(std::slice::from_mut(&mut t.parent), mark);
         let p = &t.parent;
         c.snap.try_maybe_update(|s| {
-            let known = s.messages.iter_mut().find(|m| m.chat_id == p.chat_id && m.ts == p.ts);
-            let stale = known.filter(|m| (&m.text, m.edited) != (&p.text, p.edited));
-            let changed = stale.map(|m| (m.text, m.edited) = (p.text.clone(), p.edited)).is_some();
-            (changed, ())
+            let Some(m) = s.messages.iter_mut().find(|m| m.chat_id == p.chat_id && m.ts == p.ts) else {
+                return (false, ());
+            };
+            let edited = (&m.text, m.edited) != (&p.text, p.edited);
+            if edited {
+                (m.text, m.edited) = (p.text.clone(), p.edited);
+            }
+            let last = |m: &Message| m.thread.as_ref().map(|t| t.last_reply_ts);
+            let replied = last(p) > last(m);
+            if replied {
+                m.thread.clone_from(&p.thread);
+            }
+            (edited || replied, ())
         });
     }
 }
@@ -2433,6 +2443,50 @@ mod tests {
             .snap
             .with_untracked(|s| s.messages.iter().map(|m| m.text.clone()).collect::<Vec<_>>());
         assert_eq!(texts, ["now", "pushed"]);
+    }
+
+    /// Replies that came while there was no connection count on the message loaded in its chat too; a count it has as
+    /// of the same reply, one deleted since, stays.
+    #[test]
+    fn a_message_loaded_gets_the_replies_missed() {
+        let c = crate::ops::test_ctx();
+        let counted = |ts, reply_count, last_reply_ts| {
+            let mut t = thread(ts);
+            t.parent.thread = Some(ThreadSummary {
+                reply_count,
+                last_reply_ts,
+                participants: vec![],
+            });
+            (t.last_ts, t.last_seq) = (last_reply_ts, reply_count.into());
+            t
+        };
+        let counts = || {
+            c.snap.with_untracked(|s| {
+                let of = |m: &Message| m.thread.as_ref().map(|t| t.reply_count);
+                s.messages.iter().map(of).collect::<Vec<_>>()
+            })
+        };
+        c.snap.update(|s| {
+            s.messages = vec![
+                counted(10, 14, 100).parent,
+                counted(20, 3, 100).parent,
+                thread(30).parent,
+            ];
+        });
+        merge_threads(c, vec![counted(10, 16, 200), counted(20, 4, 100), counted(30, 1, 50)]);
+        assert_eq!(counts(), [Some(16), Some(3), Some(1)]);
+        // The next one is one more on both.
+        let reply = Message {
+            thread_parent: Some(10),
+            seq_no: 17,
+            ..thread(300).parent
+        };
+        super::super::snapshot::upsert(c, reply, None);
+        assert_eq!(counts()[0], Some(17));
+        let listed = c
+            .threads
+            .with_untracked(|l| l.iter().find(|t| t.parent.ts == 10).cloned());
+        assert_eq!(listed.unwrap().parent.thread.unwrap().reply_count, 17);
     }
 
     /// The replies of a thread evicted go, those of others and the parent with its count stay.

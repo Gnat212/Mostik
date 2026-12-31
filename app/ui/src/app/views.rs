@@ -868,18 +868,14 @@ pub(super) fn ActivityList() -> impl IntoView {
     }
 }
 
-/// The message a followed thread is under, as its chat has it once loaded, with the later of their counts of replies: a
-/// chat loaded before a reconnection has the old one till it is opened.
+/// The message a followed thread is under, as its chat has it once loaded; the thread's own count when that has none.
 fn fresher(s: &Snapshot, parent: &Message) -> Message {
     let loaded = s
         .messages
         .iter()
         .find(|m| m.chat_id == parent.chat_id && m.ts == parent.ts);
     let mut m = loaded.unwrap_or(parent).clone();
-    let last = |m: &Message| m.thread.as_ref().map(|t| t.last_reply_ts);
-    if last(parent) > last(&m) {
-        m.thread.clone_from(&parent.thread);
-    }
+    m.thread = m.thread.or_else(|| parent.thread.clone());
     m
 }
 
@@ -1109,31 +1105,6 @@ mod tests {
     fn a_pixel_of_rounding_does_not_fill_a_pane() {
         assert!(fits(300, 449) && fits(449, 449) && fits(450, 449));
         assert!(!fits(451, 449));
-    }
-
-    /// A chat loaded before a reconnection has the old count of replies, and one with a reply deleted since the new.
-    #[test]
-    fn a_thread_in_the_list_has_the_later_count() {
-        let mut s = mostik_core::mock::demo(0);
-        let mut loaded = s.messages[0].clone();
-        let counted = |reply_count, last_reply_ts| {
-            Some(ThreadSummary {
-                reply_count,
-                last_reply_ts,
-                participants: vec![],
-            })
-        };
-        let mut listed = loaded.clone();
-        loaded.text = "edited".into();
-        loaded.thread = counted(14, 100);
-        listed.thread = counted(16, 200);
-        s.messages = vec![loaded];
-        let count = |m: Message| (m.text, m.thread.map(|t| t.reply_count));
-        assert_eq!(count(fresher(&s, &listed)), ("edited".into(), Some(16)));
-        s.messages[0].thread = counted(15, 200);
-        assert_eq!(count(fresher(&s, &listed)), ("edited".into(), Some(15)));
-        s.messages[0].thread = None;
-        assert_eq!(count(fresher(&s, &listed)), ("edited".into(), Some(16)));
     }
 
     /// A reaction from before a hundred newer replies is in the tab of reactions.
