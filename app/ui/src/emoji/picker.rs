@@ -417,7 +417,7 @@ pub fn EmojiPicker(
                 }).collect_view()}
             </div>
             <div class="ep-body" node_ref=body on:mouseleave=move |_| hover.set(None)>{grid}</div>
-            <div class="ep-foot">
+            <div class="ep-foot" class:asks=move || deleting.with(Option::is_some)>
                 {move || match (deleting.get(), hover.get()) {
                     (Some(e), _) => {
                         let gone = e.clone();
