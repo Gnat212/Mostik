@@ -431,7 +431,8 @@ pub fn EmojiPicker(
                     (None, Some((glyph, name))) => view! { <span class="ep-big">{glyph.view("ep-big-img")}</span><span class="ep-name">{format!(":{name}:")}</span> }.into_any(),
                     (None, None) => view! { <span class="ep-big">"🙂"</span><span class="ep-name muted">{tr().pick_emoji}</span> }.into_any(),
                 }}
-                {can_add.then(|| view! {
+                // Out of the way of the question and its buttons.
+                {move || (can_add && deleting.with(Option::is_none)).then(|| view! {
                     <button class="btn small ep-add" on:click=move |_| {
                         on_close.run(());
                         ctx.adding_emoji.set(true);

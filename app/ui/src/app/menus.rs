@@ -74,6 +74,13 @@ fn fitted_submenu() -> NodeRef<html::Div> {
 #[derive(Clone, Copy)]
 struct MenuScrolled(Trigger);
 
+/// For the `on:scroll` of a menu whose items have submenus.
+pub(super) fn closes_submenus() -> impl Fn(ev::Event) + Copy {
+    let scrolled = Trigger::new();
+    provide_context(MenuScrolled(scrolled));
+    move |_| scrolled.notify()
+}
+
 /// Right-click menu. Opens at the cursor and never leaves the window; taller than the window, it scrolls.
 #[component]
 pub(super) fn ContextMenu(menu: CtxMenu) -> impl IntoView {
@@ -104,8 +111,7 @@ pub(super) fn ContextMenu(menu: CtxMenu) -> impl IntoView {
         };
         pos.set((x, y));
     });
-    let scrolled = Trigger::new();
-    provide_context(MenuScrolled(scrolled));
+    let scrolled = closes_submenus();
     let items = match menu.target {
         CtxTarget::Message {
             msg,
@@ -140,7 +146,7 @@ pub(super) fn ContextMenu(menu: CtxMenu) -> impl IntoView {
     view! {
         <div class="popover menu ctx-menu" class:header-menu=end class:day-menu=center node_ref=node
             style:left=move || format!("{}px", pos.get().0) style:top=move || format!("{}px", pos.get().1)
-            on:contextmenu=|e| e.prevent_default() on:scroll=move |_| scrolled.notify()>
+            on:contextmenu=|e| e.prevent_default() on:scroll=scrolled>
             {items}
         </div>
     }

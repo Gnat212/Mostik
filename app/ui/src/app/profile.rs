@@ -10,7 +10,7 @@ use crate::modal::Modal;
 use crate::{bridge, ops, time};
 
 use super::avatar::{Avatar, availability_label, presence_class, status_icon, status_text};
-use super::menus::submenu;
+use super::menus::{closes_submenus, submenu};
 use super::org::org_name;
 use super::state::ctx;
 
@@ -37,7 +37,7 @@ pub(super) fn MeMenu() -> impl IntoView {
         ]
     };
     view! {
-        <div class="me-menu" on:mouseleave=move |_| close()>
+        <div class="me-menu" on:mouseleave=move |_| close() on:scroll=closes_submenus()>
             {move || me.get().map(|u| {
                 let line = match (paused.get().and_then(|p| p.until), u.status.clone()) {
                     (Some(until), _) => format!("{} {}", tr().paused_until, time::hm(until)),

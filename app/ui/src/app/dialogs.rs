@@ -253,6 +253,7 @@ pub(super) fn BrowseChannelsDialog() -> impl IntoView {
                 j.insert(id.clone());
             });
             let id = id.clone();
+            let opens = ops::opens_next();
             spawn_local(async move {
                 match bridge::join_chat(&id.0).await {
                     Ok(chat) => {
@@ -261,7 +262,9 @@ pub(super) fn BrowseChannelsDialog() -> impl IntoView {
                         if !joining.is_disposed() {
                             close();
                         }
-                        ops::open_chat(c, cid);
+                        if opens() {
+                            ops::open_chat(c, cid);
+                        }
                     }
                     Err(e) => ops::failed(c, tr().err_join, e),
                 }
