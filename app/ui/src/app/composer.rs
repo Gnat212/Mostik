@@ -257,6 +257,17 @@ fn MessageField(thread: bool) -> impl IntoView {
     let parent = move || if thread { c.thread.get_untracked() } else { None };
     let suggestions: RwSignal<Vec<Suggestion>> = RwSignal::new(vec![]);
     let suggest_sel = RwSignal::new(0usize);
+    // The text before the caret they are for. With the caret elsewhere they are for nothing: what is typed there is not
+    // the name to replace.
+    let suggested_for = StoredValue::new(String::new());
+    let drop_stale = move || {
+        let before = || area.get_untracked().and_then(|el| crate::editor::before_caret(&el));
+        let stale = suggestions.with_untracked(|s| !s.is_empty()) && before() != Some(suggested_for.get_value());
+        if stale {
+            suggestions.set(vec![]);
+        }
+        stale
+    };
     // As in the official client: no "without sound" for notes or a bot, nothing important in a
     // channel (Telemost does not take it there).
     let can_silent = Memo::new(move |_| {
@@ -537,24 +548,26 @@ fn MessageField(thread: bool) -> impl IntoView {
     };
     // Picking a suggestion replaces the typed `:code`, `@name` or `/command`.
     let accept_suggestion = move |i: usize| {
+        drop_stale();
         let Some(pick) = suggestions.with_untracked(|s| s.get(i).cloned()) else {
             return;
         };
         let mut person = None;
         let everyone = matches!(pick, Suggestion::All);
+        // How many characters of the name are typed, without its `:` or `@`.
+        let typed = |el: &web_sys::HtmlElement, query: fn(&str) -> Option<String>| {
+            let name = crate::editor::before_caret(el).and_then(|before| query(&before));
+            name.map(|name| name.chars().count())
+        };
         let picked = field.edit(|el| match pick {
             Suggestion::Emoji { glyph, code } => {
                 crate::emoji::remember(crate::emoji::Source::Text, glyph);
-                insert_text(
-                    el,
-                    glyph,
-                    code.len().min(emoji_query(el).map_or(0, |q| q.chars().count())) + 1,
-                )
+                insert_text(el, glyph, code.len().min(typed(el, emoji_query).unwrap_or(0)) + 1)
             }
             Suggestion::Custom(e) => {
                 let code = mostik_core::custom_emoji::caption(&e.name);
                 crate::emoji::remember(crate::emoji::Source::Text, &code);
-                insert_text(el, &code, emoji_query(el).map_or(0, |q| q.chars().count()) + 1)
+                insert_text(el, &code, typed(el, emoji_query).unwrap_or(0) + 1)
             }
             Suggestion::Command { name, .. } => {
                 let (value, caret) = put_command(&crate::editor::value(el), &name);
@@ -570,8 +583,8 @@ fn MessageField(thread: bool) -> impl IntoView {
                     Suggestion::Channel(n) => n,
                     _ => MENTION_ALL.to_owned(),
                 };
-                let typed = mention_query(el).map_or(0, |q| q.chars().count() + 1);
-                insert_text(el, &format!("@{name} "), typed)
+                let drop = typed(el, mention_query).map_or(0, |n| n + 1);
+                insert_text(el, &format!("@{name} "), drop)
             }
         });
         if let Some(text) = picked {
@@ -590,6 +603,12 @@ fn MessageField(thread: bool) -> impl IntoView {
         // While the field is being scheduled, Enter neither sends nor changes it: a line break
         // would keep the field from emptying once Telemost has taken the message.
         if ev.key() == "Enter" && scheduling_here.get_untracked() {
+            return ev.prevent_default();
+        }
+        // A key meant for a list still in sight does nothing else: Enter does not send.
+        if drop_stale() && matches!(ev.key().as_str(), "Enter" | "Tab" | "Escape") {
+            // Escape would close the reply bar next.
+            ev.stop_propagation();
             return ev.prevent_default();
         }
         let n = suggestions.with_untracked(Vec::len);
@@ -712,7 +731,7 @@ fn MessageField(thread: bool) -> impl IntoView {
                 <crate::compose::FormatBar field/>
                 // A placeholder of its own: WebKit does not always restyle `attr()` in `::before` when
                 // the chat, and so the attribute, changes.
-                <div class="editor-box">
+                <div class="editor-box" on:keyup=move |_| _ = drop_stale() on:mouseup=move |_| _ = drop_stale()>
                     <div class="editor-placeholder" hidden=move || !draft.with(String::is_empty)>{placeholder}</div>
                     <crate::compose::FieldArea
                         field
@@ -723,10 +742,11 @@ fn MessageField(thread: bool) -> impl IntoView {
                             remember(&text);
                             set_draft.set(text);
                             ops::typing(c, c.current.get_untracked());
-                            let found = area.get_untracked().map(|el| {
-                                if let Some(q) = command_query(&el) {
+                            let before = area.get_untracked().and_then(|el| crate::editor::before_caret(&el));
+                            let found = before.as_deref().map(|before| {
+                                if let Some(q) = command_query(before) {
                                     c.plugins.with_untracked(|p| command_suggestions(p, &q, 8))
-                                } else if let Some(q) = emoji_query(&el) {
+                                } else if let Some(q) = emoji_query(before) {
                                     // Custom emoji first, as in Slack, leaving room for the standard ones.
                                     let standard = crate::emoji::suggest(&q, 8);
                                     let mut found: Vec<Suggestion> = crate::custom::suggest(c, &q, 8).into_iter().map(Suggestion::Custom).collect();
@@ -734,13 +754,14 @@ fn MessageField(thread: bool) -> impl IntoView {
                                     found.extend(standard.into_iter().map(|(glyph, code)| Suggestion::Emoji { glyph, code }));
                                     found.truncate(8);
                                     found
-                                } else if let Some(q) = mention_query(&el) {
+                                } else if let Some(q) = mention_query(before) {
                                     let chat = c.current.get_untracked();
                                     c.snap.with_untracked(|s| mention_suggestions(s, &chat, &q, 8))
                                 } else {
                                     vec![]
                                 }
                             }).unwrap_or_default();
+                            suggested_for.set_value(before.unwrap_or_default());
                             suggest_sel.set(0);
                             suggestions.set(found);
                         }
