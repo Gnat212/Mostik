@@ -273,9 +273,30 @@ pub(crate) fn replace_shown(text: &str, start: u32, end: u32, data: &str) -> Opt
     }
     // Over the markers of other spans the replacement is the field's own: the browser would take
     // one marker of a pair and leave the other (`see [docs](url) now` with "see docs" typed over
-    // became `hi](url) now`). The markers go with what they mark, or stay whole, and the text goes
-    // in where the deleted text was. With no marker near, the browser does it.
-    let (rest, at) = delete_shown(text, utf16_len(&text[..from]), end)?;
+    // became `hi](url) now`).
+    delete_and_insert(text, utf16_len(&text[..from]), end, data)
+}
+
+/// As [`replace_shown`], for a character typed over a selection. Over the end of a link's caption
+/// it goes after the link, where the characters typed after it go ([`insert_shown`]), and over the
+/// whole caption the link goes too: only the first letter of a new text would be a link otherwise.
+pub(crate) fn type_shown(text: &str, start: u32, end: u32, data: &str) -> Option<(String, u32)> {
+    let (start, end) = (start.min(end), start.max(end));
+    let (from, to) = (utf16_to_byte(text, Some(start)), utf16_to_byte(text, Some(end)));
+    let over_the_end = marked_spans(text).iter().any(|&[open, _, close, past]| {
+        // Of the markers only a link's starts so.
+        text[open..].starts_with('[') && open <= from && from < close && close <= to && to <= past
+    });
+    if over_the_end {
+        return delete_and_insert(text, start, end, data);
+    }
+    replace_shown(text, start, end, data)
+}
+
+/// The markers of what is deleted go with it, or stay whole, and `data` goes in where the deleted
+/// text was. `None` with no marker near: the browser does it.
+fn delete_and_insert(text: &str, start: u32, end: u32, data: &str) -> Option<(String, u32)> {
+    let (rest, at) = delete_shown(text, start, end)?;
     Some(insert_shown(&rest, at, data).unwrap_or_else(|| {
         let byte = utf16_to_byte(&rest, Some(at));
         splice(&rest, byte, byte, data)
@@ -605,6 +626,32 @@ mod tests {
         assert_eq!(replace_shown("a [bc](https://x.ru) d", 4, 4, "x"), None);
         assert_eq!(past_markers("a https://x.ru", 2, false), 2);
         assert_eq!(past_markers("a https://x.ru", 14, true), 14);
+    }
+
+    #[test]
+    fn typing_over_the_end_of_a_caption_leaves_the_link() {
+        let link = "see [docs](https://x.ru) now";
+        // The whole caption, also with a hidden marker at an edge of the selection.
+        for (start, end) in [(5, 9), (9, 5), (5, 24), (4, 9), (4, 24)] {
+            assert_eq!(
+                type_shown(link, start, end, "h"),
+                Some(("see h now".to_owned(), 5)),
+                "{start}..{end}"
+            );
+        }
+        assert_eq!(
+            type_shown("[docs](https://x.ru)", 0, 20, "h"),
+            Some(("h".to_owned(), 1))
+        );
+        // Its end: the rest stays a link, the text goes on after it.
+        assert_eq!(
+            type_shown(link, 7, 9, "h"),
+            Some(("see [do](https://x.ru)h now".to_owned(), 23))
+        );
+        // Inside the caption, in bold text and at the caret: as any replacement.
+        assert_eq!(type_shown(link, 5, 7, "h"), None);
+        assert_eq!(type_shown("a **bc** d", 4, 6, "h"), None);
+        assert_eq!(type_shown(link, 9, 9, "h"), replace_shown(link, 9, 9, "h"));
     }
 
     #[test]

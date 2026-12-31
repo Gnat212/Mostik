@@ -8,7 +8,7 @@
 
 use mostik_core::markup::{EditSpan, Mark, edit_spans};
 
-use crate::text_edit::{delete_shown, past_markers, replace_shown, utf16_len, utf16_to_byte};
+use crate::text_edit::{delete_shown, past_markers, replace_shown, type_shown, utf16_len, utf16_to_byte};
 use wasm_bindgen::JsCast;
 use web_sys::{Element, HtmlElement, Node};
 
@@ -588,7 +588,12 @@ pub fn before_input(
         if data.is_empty() {
             return;
         }
-        let Some((typed, caret)) = replace_shown(text, start, end, &data) else {
+        let put = if kind == "insertText" {
+            type_shown
+        } else {
+            replace_shown
+        };
+        let Some((typed, caret)) = put(text, start, end, &data) else {
             return;
         };
         ev.prevent_default();
