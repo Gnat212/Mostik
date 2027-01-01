@@ -964,6 +964,7 @@ async fn connect_inner(
         &unknown,
         &mut snapshot.chats,
     );
+    snapshot.stickers = page.stickers.clone();
     match web.buckets().await {
         Ok(b) => {
             convert::apply_buckets(&mut snapshot, &b);

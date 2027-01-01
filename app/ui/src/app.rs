@@ -255,6 +255,8 @@ pub(crate) fn new_ctx(live: bool, win_w: f64, now: f64) -> Ctx {
         folder_edit: RwSignal::new(None),
         custom: RwSignal::new(vec![]),
         adding_emoji: RwSignal::new(false),
+        sticker_catalog: RwSignal::new(Default::default()),
+        sticker_preview: RwSignal::new(None),
         audience: RwSignal::new(None),
         voice: RwSignal::new(None),
         voice_clock: RwSignal::new(0.0),
@@ -634,7 +636,9 @@ pub fn App() -> impl IntoView {
         {
             return;
         }
-        if c.adding_emoji.get_untracked() {
+        if c.sticker_preview.with_untracked(Option::is_some) {
+            c.sticker_preview.set(None);
+        } else if c.adding_emoji.get_untracked() {
             c.adding_emoji.set(false);
         } else if scheduled::close_dialog(c) {
         } else if c.confirm_meeting.with_untracked(Option::is_some) {
@@ -803,6 +807,7 @@ pub fn App() -> impl IntoView {
         {move || c.scheduled_edit.get().map(|msg| view! { <scheduled::ScheduledTextDialog msg=msg/> })}
         {move || c.scheduled_delete.get().map(|msg| view! { <scheduled::DeleteScheduledDialog msg=msg/> })}
         {move || c.folder_edit.get().map(|edit| view! { <FolderDialog edit=edit/> })}
+        {move || c.sticker_preview.get().map(|id| view! { <crate::stickers::PackDialog id/> })}
         {move || c.adding_emoji.get().then(|| view! { <AddEmojiDialog/> })}
         {move || c.confirm_meeting.get().map(|url| view! { <text::ConfirmMeetingDialog url=url/> })}
         {move || {

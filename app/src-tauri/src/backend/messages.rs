@@ -479,6 +479,24 @@ pub(super) fn split_text(live: &Live, text: &str) -> Vec<String> {
     }
 }
 
+/// The picture is already on Telemost. Only its ids go through the ordinary push transport.
+#[tauri::command]
+pub async fn send_sticker(
+    state: tauri::State<'_, AppState>,
+    args: Args<cmd::SendSticker>,
+) -> Result<Out<cmd::SendSticker>, String> {
+    let target = target_chat(&args.chat_id.0, args.thread)?;
+    let mut msg = wire::sticker(&target, &args.send.payload(0), &args.sticker).ok_or("invalid sticker")?;
+    if let Some(reply) = args.reply {
+        msg = wire::with_reply(msg, &target, reply.ts, reply.quote.as_deref());
+    }
+    let live = live(&state).await?;
+    if live.web.page.as_ref().is_some_and(|p| p.stickers.disabled) {
+        return Err(cmd::REQUEST_REJECTED.into());
+    }
+    sent_from_reply(&push(&live, msg).await?)
+}
+
 /// Edits the text of a message. `whole`: the message has images, files, forwarded messages or the
 /// "Important" mark, so the edit resends all of it with the new text; a text-only edit would drop them.
 #[tauri::command]

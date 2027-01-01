@@ -24,6 +24,7 @@ use serde::{Deserialize, Serialize};
 
 use mostik_core::custom_emoji::EmojiSet;
 use mostik_core::scheduled::{ScheduledHint, ScheduledId, ScheduledMessage};
+use mostik_core::stickers::{StickerList, StickerPack};
 use mostik_core::{
     Chat, ChatFolder, ChatId, ChatMember, Message, NotifyLevel, PresenceInfo, Timestamp, UnreadBadge, UserId,
 };
@@ -95,6 +96,22 @@ pub struct ThreadReadArgs {
 }
 
 // Messages.
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SendStickerArgs {
+    pub send: TextSend,
+    pub chat_id: ChatId,
+    pub thread: Option<Timestamp>,
+    pub sticker: mostik_core::Sticker,
+    pub reply: Option<ReplyRef>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StickerPackArgs {
+    pub id: String,
+    pub add: bool,
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -1258,6 +1275,10 @@ commands! {
 
     // Messages.
     SendMessage = "send_message", SendArgs => crate::SentText;
+    SendSticker = "send_sticker", SendStickerArgs => Sent;
+    StickerPacks = "sticker_packs", Vec<String> => Vec<StickerPack>;
+    GetStickerList = "get_sticker_list", () => Option<StickerList>;
+    SetStickerPack = "set_sticker_pack", StickerPackArgs => StickerList;
     EditMessage = "edit_message", EditArgs => ();
     DeleteMessage = "delete_message", MsgArgs => ();
     /// Who read an own message and who reacted to it.

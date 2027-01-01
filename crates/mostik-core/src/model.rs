@@ -955,6 +955,9 @@ pub struct Snapshot {
     /// Telemost chat folders listing their chats by hand, of every organization.
     #[serde(default)]
     pub folders: Vec<ChatFolder>,
+    /// The ordered list, not the catalogue or pictures.
+    #[serde(default)]
+    pub stickers: crate::stickers::StickerSettings,
     /// Settings for thread chats, which arrive separately from the chat list.
     #[serde(default)]
     pub thread_mutings: BTreeMap<ChatId, NotifyLevel>,
@@ -1510,6 +1513,10 @@ impl Chat {
         self.can(if thread { Right::WriteToThread } else { Right::Write })
     }
 
+    pub fn can_send_stickers(&self, thread: bool) -> bool {
+        self.can_post(thread) && self.can(Right::SendStickers)
+    }
+
     /// A role that came now (a push): taken unless the known one is newer.
     pub fn take_role(&mut self, role: MyRole) {
         if self.role.is_none_or(|old| !old.newer_than(&role)) {
@@ -2052,6 +2059,7 @@ mod tests {
             deleted: vec![],
             folders: vec![],
             thread_mutings: Default::default(),
+            stickers: Default::default(),
             paused: None,
         }
     }
@@ -2574,6 +2582,7 @@ mod tests {
             deleted: vec![],
             folders: vec![],
             thread_mutings: Default::default(),
+            stickers: Default::default(),
             paused: None,
         }
     }
@@ -2862,6 +2871,7 @@ mod tests {
             deleted: vec![],
             folders: vec![],
             thread_mutings: Default::default(),
+            stickers: Default::default(),
             paused: None,
         };
         let active: Vec<_> = snap.active_calls().into_iter().map(|(c, u)| (c.0, u)).collect();
